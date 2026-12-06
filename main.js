@@ -10,8 +10,26 @@ try {
   scene.fog = new THREE.Fog(0xaaa19a, 13, 28);
 
   const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 80);
+  const cameraTarget = new THREE.Vector3(0, 1.0, -0.4);
   camera.position.set(0, 4.7, 8.8);
-  camera.lookAt(0, 1.0, -0.4);
+  camera.lookAt(cameraTarget);
+  let cameraRadius = camera.position.distanceTo(cameraTarget);
+  let cameraTheta = Math.atan2(camera.position.x - cameraTarget.x, camera.position.z - cameraTarget.z);
+  let cameraPhi = Math.acos((camera.position.y - cameraTarget.y) / cameraRadius);
+  const cameraPointers = new Map();
+  let cameraLastPoint = null;
+  let pinchStartDistance = null;
+  function updateCamera() {
+    cameraPhi = THREE.MathUtils.clamp(cameraPhi, 0.48, 1.28);
+    cameraRadius = THREE.MathUtils.clamp(cameraRadius, 6.0, 15.5);
+    const sinPhi = Math.sin(cameraPhi);
+    camera.position.set(
+      cameraTarget.x + cameraRadius * sinPhi * Math.sin(cameraTheta),
+      cameraTarget.y + cameraRadius * Math.cos(cameraPhi),
+      cameraTarget.z + cameraRadius * sinPhi * Math.cos(cameraTheta)
+    );
+    camera.lookAt(cameraTarget);
+  }
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
@@ -52,23 +70,23 @@ try {
   sideWall.rotation.y = Math.PI/2; sideWall.position.set(-10,6,0); scene.add(sideWall);
 
   // Table with a thick wooden top and four simple legs
-  const table = new THREE.Mesh(new THREE.BoxGeometry(9.2,0.34,6.5), wood);
+  const table = new THREE.Mesh(new THREE.BoxGeometry(11.4,0.34,7.8), wood);
   table.position.set(0,1.12,0); table.castShadow = true; table.receiveShadow = true; scene.add(table);
-  const tabletop = new THREE.Mesh(new THREE.BoxGeometry(9.28,0.09,6.58), mat(0x9a6841));
+  const tabletop = new THREE.Mesh(new THREE.BoxGeometry(11.48,0.09,7.88), mat(0x9a6841));
   tabletop.position.set(0,1.32,0); tabletop.castShadow = true; tabletop.receiveShadow = true; scene.add(tabletop);
-  for (const x of [-4.05,4.05]) for (const z of [-2.75,2.75]) {
+  for (const x of [-5.05,5.05]) for (const z of [-3.35,3.35]) {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.34,1.12,0.34), woodDark);
     leg.position.set(x,0.53,z); leg.castShadow = true; scene.add(leg);
   }
 
   // Subtle card play areas engraved into the wood
   function zone(z, color) {
-    const border = new THREE.Mesh(new THREE.BoxGeometry(6.9,0.018,1.75), mat(color));
+    const border = new THREE.Mesh(new THREE.BoxGeometry(8.8,0.018,1.85), mat(color));
     border.position.set(0,1.372,z); scene.add(border);
-    const inner = new THREE.Mesh(new THREE.BoxGeometry(6.78,0.02,1.63), mat(0x795333));
+    const inner = new THREE.Mesh(new THREE.BoxGeometry(8.68,0.02,1.73), mat(0x795333));
     inner.position.set(0,1.383,z); scene.add(inner);
-    for (let i=-2;i<=2;i++) {
-      const mark = new THREE.Mesh(new THREE.BoxGeometry(0.92,0.025,1.28), mat(0x9b754f));
+    for (let i=-3;i<=3;i++) {
+      const mark = new THREE.Mesh(new THREE.BoxGeometry(0.98,0.025,1.35), mat(0x9b754f));
       mark.position.set(i*1.22,1.399,z); scene.add(mark);
     }
   }
@@ -177,7 +195,17 @@ try {
     updatePointer(event);
     const availableCards = handCards.filter((item) => !item.userData.placed);
     const hits = raycaster.intersectObjects(availableCards, true);
-    if (!hits.length) return;
+    if (!hits.length) {
+      cameraPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (cameraPointers.size === 1) cameraLastPoint = { x: event.clientX, y: event.clientY };
+      if (cameraPointers.size === 2) {
+        const points = [...cameraPointers.values()];
+        pinchStartDistance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+      }
+      renderer.domElement.setPointerCapture(event.pointerId);
+      event.preventDefault();
+      return;
+    }
     activeDrag = hits[0].object.userData.handCard;
     pointerStart = { x: event.clientX, y: event.clientY };
     movedDuringDrag = false;
@@ -188,7 +216,29 @@ try {
   });
 
   renderer.domElement.addEventListener("pointermove", (event) => {
-    if (!activeDrag) return;
+    if (!activeDrag) {
+      if (!cameraPointers.has(event.pointerId)) return;
+      cameraPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (cameraPointers.size >= 2) {
+        const points = [...cameraPointers.values()];
+        const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+        if (pinchStartDistance !== null && distance > 0) {
+          cameraRadius *= pinchStartDistance / distance;
+          updateCamera();
+        }
+        pinchStartDistance = distance;
+      } else {
+        const point = cameraPointers.get(event.pointerId);
+        if (cameraLastPoint) {
+          cameraTheta -= (point.x - cameraLastPoint.x) * 0.006;
+          cameraPhi -= (point.y - cameraLastPoint.y) * 0.004;
+          updateCamera();
+        }
+        cameraLastPoint = { x: point.x, y: point.y };
+      }
+      event.preventDefault();
+      return;
+    }
     if (Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 7) {
       movedDuringDrag = true;
     }
@@ -203,7 +253,15 @@ try {
   });
 
   function finishDrag(event) {
-    if (!activeDrag) return;
+    if (!activeDrag) {
+      cameraPointers.delete(event.pointerId);
+      if (cameraPointers.size < 2) pinchStartDistance = null;
+      cameraLastPoint = cameraPointers.size === 1 ? { ...[...cameraPointers.values()][0] } : null;
+      if (event && renderer.domElement.hasPointerCapture(event.pointerId)) {
+        renderer.domElement.releasePointerCapture(event.pointerId);
+      }
+      return;
+    }
     if (movedDuringDrag) {
       const insidePlayerZone =
         activeDrag.position.x >= -3.35 &&
