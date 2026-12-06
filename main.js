@@ -150,13 +150,15 @@ try {
   addMesh(opponent,new THREE.SphereGeometry(0.19,16,12),skin,-1.1,1.42,1.0,[1.15,0.55,1.2]);
   addMesh(opponent,new THREE.SphereGeometry(0.19,16,12),skin,1.1,1.42,1.0,[1.15,0.55,1.2]);
 
-  // Player hand: five raised 3D cards along the near edge of the table.
+  // Player hand: upright cards fanned out near the camera, as if held in the player's hand.
   const handCards = [];
   const handColors = [0x8f342b, 0x315d91, 0x477448, 0x8b642c, 0x633f80];
   for (let i = 0; i < 5; i++) {
     const handCard = new THREE.Group();
-    handCard.position.set((i - 2) * 0.94, 1.47, 2.55 + Math.abs(i - 2) * 0.035);
-    handCard.rotation.y = (i - 2) * -0.055;
+    const offset = i - 2;
+    handCard.position.set(offset * 0.72, 1.52 - Math.abs(offset) * 0.075, 3.72 + Math.abs(offset) * 0.035);
+    // Turn each card upright toward the player and fan the outer cards outward.
+    handCard.rotation.set(Math.PI / 2, offset * -0.025, offset * -0.105);
     handCard.userData.baseY = handCard.position.y;
     handCard.userData.selected = false;
     const edge = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.075, 1.18), mat(0x171412, 0.55));
