@@ -1,3 +1,4 @@
+
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js";
 
 const root = document.querySelector("#game");
@@ -10,27 +11,36 @@ try {
   scene.fog = new THREE.Fog(0xaaa19a, 13, 28);
 
   const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 80);
-  // Fixed first-person seat: rotate only the view direction, never the camera position.
   camera.position.set(0, 4.7, 8.8);
+
   const seatPosition = camera.position.clone();
   const initialDirection = new THREE.Vector3(0, 1.0, -0.4).sub(seatPosition).normalize();
+
   let cameraYaw = Math.atan2(initialDirection.x, -initialDirection.z);
   let cameraPitch = Math.asin(initialDirection.y);
+
   const cameraPointers = new Map();
   let cameraLastPoint = null;
   let pinchStartDistance = null;
+
   function updateCamera() {
     cameraPitch = THREE.MathUtils.clamp(cameraPitch, -0.28, 0.48);
     camera.position.copy(seatPosition);
+
     const direction = new THREE.Vector3(
       Math.sin(cameraYaw) * Math.cos(cameraPitch),
       Math.sin(cameraPitch),
       -Math.cos(cameraYaw) * Math.cos(cameraPitch)
     );
+
     camera.lookAt(seatPosition.clone().add(direction));
   }
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    alpha: false
+  });
+
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true;
@@ -38,292 +48,698 @@ try {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
+
   root.insertBefore(renderer.domElement, root.firstChild);
 
   scene.add(new THREE.HemisphereLight(0xffe9d2, 0x514238, 2.0));
+
   const key = new THREE.DirectionalLight(0xffe0b5, 3.0);
   key.position.set(-4, 9, 5);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
-  key.shadow.camera.left = -9; key.shadow.camera.right = 9;
-  key.shadow.camera.top = 9; key.shadow.camera.bottom = -9;
+  key.shadow.camera.left = -9;
+  key.shadow.camera.right = 9;
+  key.shadow.camera.top = 9;
+  key.shadow.camera.bottom = -9;
   scene.add(key);
+
   const fill = new THREE.PointLight(0x9bb8ff, 35, 18);
   fill.position.set(5, 4, -4);
   scene.add(fill);
 
-  const mat = (color, roughness=0.8, metalness=0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const mat = (color, roughness = 0.8, metalness = 0) =>
+    new THREE.MeshStandardMaterial({ color, roughness, metalness });
+
   const wood = mat(0x80512f);
   const woodDark = mat(0x4b2c1c);
   const wall = mat(0xaaa19a);
   const floorMat = mat(0x6c6259);
-  const trim = mat(0x39251b);
 
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40,40), floorMat);
-  floor.rotation.x = -Math.PI/2; floor.position.y = -0.04; floor.receiveShadow = true; scene.add(floor);
+  // Floor
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(40, 40),
+    floorMat
+  );
 
-  // Quiet, uncluttered room
-  const backWall = new THREE.Mesh(new THREE.PlaneGeometry(30,14), wall);
-  backWall.position.set(0,6,-8); backWall.receiveShadow = true; scene.add(backWall);
-  const sideWall = new THREE.Mesh(new THREE.PlaneGeometry(22,14), mat(0x887e75));
-  sideWall.rotation.y = Math.PI/2; sideWall.position.set(-10,6,0); scene.add(sideWall);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.04;
+  floor.receiveShadow = true;
+  scene.add(floor);
 
-  // Table with a thick wooden top and four simple legs
-  const table = new THREE.Mesh(new THREE.BoxGeometry(11.4,0.34,7.8), wood);
-  table.position.set(0,1.12,0); table.castShadow = true; table.receiveShadow = true; scene.add(table);
-  const tabletop = new THREE.Mesh(new THREE.BoxGeometry(11.48,0.09,7.88), mat(0x9a6841));
-  tabletop.position.set(0,1.32,0); tabletop.castShadow = true; tabletop.receiveShadow = true; scene.add(tabletop);
-  for (const x of [-5.05,5.05]) for (const z of [-3.35,3.35]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.34,1.12,0.34), woodDark);
-    leg.position.set(x,0.53,z); leg.castShadow = true; scene.add(leg);
-  }
+  // Walls
+  const backWall = new THREE.Mesh(
+    new THREE.PlaneGeometry(30, 14),
+    wall
+  );
 
-  // Subtle card play areas engraved into the wood
-  function zone(z, color) {
-    const border = new THREE.Mesh(new THREE.BoxGeometry(8.8,0.018,1.85), mat(color));
-    border.position.set(0,1.372,z); scene.add(border);
-    const inner = new THREE.Mesh(new THREE.BoxGeometry(8.68,0.02,1.73), mat(0x795333));
-    inner.position.set(0,1.383,z); scene.add(inner);
-    for (let i=-3;i<=3;i++) {
-      const mark = new THREE.Mesh(new THREE.BoxGeometry(0.98,0.025,1.35), mat(0x9b754f));
-      mark.position.set(i*1.22,1.399,z); scene.add(mark);
+  backWall.position.set(0, 6, -8);
+  backWall.receiveShadow = true;
+  scene.add(backWall);
+
+  const sideWall = new THREE.Mesh(
+    new THREE.PlaneGeometry(22, 14),
+    mat(0x887e75)
+  );
+
+  sideWall.rotation.y = Math.PI / 2;
+  sideWall.position.set(-10, 6, 0);
+  scene.add(sideWall);
+
+  // Table
+  const table = new THREE.Mesh(
+    new THREE.BoxGeometry(11.4, 0.34, 7.8),
+    wood
+  );
+
+  table.position.set(0, 1.12, 0);
+  table.castShadow = true;
+  table.receiveShadow = true;
+  scene.add(table);
+
+  const tabletop = new THREE.Mesh(
+    new THREE.BoxGeometry(11.48, 0.09, 7.88),
+    mat(0x9a6841)
+  );
+
+  tabletop.position.set(0, 1.32, 0);
+  tabletop.castShadow = true;
+  tabletop.receiveShadow = true;
+  scene.add(tabletop);
+
+  for (const x of [-5.05, 5.05]) {
+    for (const z of [-3.35, 3.35]) {
+      const leg = new THREE.Mesh(
+        new THREE.BoxGeometry(0.34, 1.12, 0.34),
+        woodDark
+      );
+
+      leg.position.set(x, 0.53, z);
+      leg.castShadow = true;
+      scene.add(leg);
     }
   }
-  zone(-1.75,0x59402e);
-  zone(1.85,0x59402e);
 
-  // Simple placeholder cards: beveled-looking stacked slabs with a colored face
-  function card(x,z,rotation,color,back=false) {
+  // Play zones
+  function zone(z, color) {
+    const border = new THREE.Mesh(
+      new THREE.BoxGeometry(8.8, 0.018, 1.85),
+      mat(color)
+    );
+
+    border.position.set(0, 1.372, z);
+    scene.add(border);
+
+    const inner = new THREE.Mesh(
+      new THREE.BoxGeometry(8.68, 0.02, 1.73),
+      mat(0x795333)
+    );
+
+    inner.position.set(0, 1.383, z);
+    scene.add(inner);
+
+    for (let i = -3; i <= 3; i++) {
+      const mark = new THREE.Mesh(
+        new THREE.BoxGeometry(0.98, 0.025, 1.35),
+        mat(0x9b754f)
+      );
+
+      mark.position.set(i * 1.22, 1.399, z);
+      scene.add(mark);
+    }
+  }
+
+  zone(-1.75, 0x59402e);
+  zone(1.85, 0x59402e);
+
+  // Card function
+  function card(x, z, rotation, color, back = false) {
     const group = new THREE.Group();
-    group.position.set(x,1.43,z);
+
+    group.position.set(x, 1.43, z);
     group.rotation.y = rotation;
-    const side = new THREE.Mesh(new THREE.BoxGeometry(0.76,0.075,1.08), mat(0x211b18));
-    side.castShadow = true; side.receiveShadow = true; group.add(side);
-    const face = new THREE.Mesh(new THREE.BoxGeometry(0.72,0.018,1.04), mat(back?0x263b59:color,0.45));
-    face.position.y = 0.047; group.add(face);
-    const inset = new THREE.Mesh(new THREE.BoxGeometry(0.58,0.012,0.88), mat(back?0x49658a:0xe4c99b));
-    inset.position.y = 0.058; group.add(inset);
-    const emblem = new THREE.Mesh(new THREE.CircleGeometry(0.17,24), mat(back?0x9bb4d2:0x9b3b28,0.55));
-    emblem.rotation.x = -Math.PI/2; emblem.position.y=0.067; group.add(emblem);
+
+    const side = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.075, 1.08),
+      mat(0x211b18)
+    );
+
+    side.castShadow = true;
+    side.receiveShadow = true;
+    group.add(side);
+
+    const face = new THREE.Mesh(
+      new THREE.BoxGeometry(0.72, 0.018, 1.04),
+      mat(back ? 0x263b59 : color, 0.45)
+    );
+
+    face.position.y = 0.047;
+    group.add(face);
+
+    const inset = new THREE.Mesh(
+      new THREE.BoxGeometry(0.58, 0.012, 0.88),
+      mat(back ? 0x49658a : 0xe4c99b)
+    );
+
+    inset.position.y = 0.058;
+    group.add(inset);
+
+    const emblem = new THREE.Mesh(
+      new THREE.CircleGeometry(0.17, 24),
+      mat(back ? 0x9bb4d2 : 0x9b3b28, 0.55)
+    );
+
+    emblem.rotation.x = -Math.PI / 2;
+    emblem.position.y = 0.067;
+    group.add(emblem);
+
     scene.add(group);
     return group;
   }
-  for (let i=0;i<4;i++) card(-2.0+i*1.28,-1.72,Math.PI,0x8b3b2e,true);
-  for (let i=0;i<4;i++) card(-2.0+i*1.28,1.83,0,0x9a4a2f,true);
-  card(-3.85,-0.15,Math.PI,0x315f9b,true);
-  card(3.85,0.15,0,0x315f9b,true);
 
-  // Stylized anime-like opponent seated beyond the far edge of the table
+  // Opponent's cards
+  for (let i = 0; i < 4; i++) {
+    card(-2.0 + i * 1.28, -1.72, Math.PI, 0x8b3b2e, true);
+  }
+
+  for (let i = 0; i < 4; i++) {
+    card(-2.0 + i * 1.28, 1.83, 0, 0x9a4a2f, true);
+  }
+
+  card(-3.85, -0.15, Math.PI, 0x315f9b, true);
+  card(3.85, 0.15, 0, 0x315f9b, true);
+
+  // Opponent character
   const opponent = new THREE.Group();
-  opponent.position.set(0,0,-4.35);
+  opponent.position.set(0, 0, -4.35);
   scene.add(opponent);
+
   const skin = mat(0xf0bd98);
   const shirt = mat(0x314a70);
   const hair = mat(0x29242b);
-  const pants = mat(0x292d39);
-  function addMesh(parent, geometry, material, x,y,z, scale) {
-    const mesh = new THREE.Mesh(geometry,material);
-    mesh.position.set(x,y,z);
-    if (scale) mesh.scale.set(...scale);
-    mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh);
+
+  function addMesh(parent, geometry, material, x, y, z, scale) {
+    const mesh = new THREE.Mesh(geometry, material);
+
+    mesh.position.set(x, y, z);
+
+    if (scale) {
+      mesh.scale.set(...scale);
+    }
+
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+
+    parent.add(mesh);
     return mesh;
   }
-  // torso, shoulders and neck
-  addMesh(opponent,new THREE.CapsuleGeometry(0.68,1.0,5,12),shirt,0,2.1,0,[1.45,1.0,0.65]);
-  addMesh(opponent,new THREE.CylinderGeometry(0.2,0.23,0.34,16),skin,0,2.95,0);
-  // head and hair cap
-  addMesh(opponent,new THREE.SphereGeometry(0.62,24,18),skin,0,3.65,0,[0.82,1.0,0.76]);
-  addMesh(opponent,new THREE.SphereGeometry(0.65,24,16),hair,0,3.94,-0.08,[0.88,0.58,0.82]);
-  // side locks
-  addMesh(opponent,new THREE.ConeGeometry(0.2,0.62,12),hair,-0.48,3.56,0.05,[1,1,0.8]);
-  addMesh(opponent,new THREE.ConeGeometry(0.2,0.62,12),hair,0.48,3.56,0.05,[1,1,0.8]);
-  // simple face details, facing the player (+z)
-  const eyeMat = mat(0x25232a,0.4);
-  addMesh(opponent,new THREE.SphereGeometry(0.055,12,10),eyeMat,-0.2,3.68,0.55,[1,1.2,0.45]);
-  addMesh(opponent,new THREE.SphereGeometry(0.055,12,10),eyeMat,0.2,3.68,0.55,[1,1.2,0.45]);
-  addMesh(opponent,new THREE.SphereGeometry(0.035,10,8),mat(0xb45e58),0,3.42,0.59,[1,0.55,0.4]);
-  // arms resting toward the table
-  const armL = addMesh(opponent,new THREE.CapsuleGeometry(0.16,1.05,4,10),shirt,-0.95,1.82,0.62,[1,1,1]);
-  armL.rotation.x = -1.0; armL.rotation.z = -0.22;
-  const armR = addMesh(opponent,new THREE.CapsuleGeometry(0.16,1.05,4,10),shirt,0.95,1.82,0.62,[1,1,1]);
-  armR.rotation.x = -1.0; armR.rotation.z = 0.22;
-  addMesh(opponent,new THREE.SphereGeometry(0.19,16,12),skin,-1.1,1.42,1.0,[1.15,0.55,1.2]);
-  addMesh(opponent,new THREE.SphereGeometry(0.19,16,12),skin,1.1,1.42,1.0,[1.15,0.55,1.2]);
 
-  // Player hand: upright cards fanned out near the camera, as if held in the player's hand.
+  addMesh(
+    opponent,
+    new THREE.CapsuleGeometry(0.68, 1.0, 5, 12),
+    shirt, 0, 2.1, 0, [1.45, 1.0, 0.65]
+  );
+
+  addMesh(
+    opponent,
+    new THREE.CylinderGeometry(0.2, 0.23, 0.34, 16),
+    skin, 0, 2.95, 0
+  );
+
+  addMesh(
+    opponent,
+    new THREE.SphereGeometry(0.62, 24, 18),
+    skin, 0, 3.65, 0, [0.82, 1.0, 0.76]
+  );
+
+  addMesh(
+    opponent,
+    new THREE.SphereGeometry(0.65, 24, 16),
+    hair, 0, 3.94, -0.08, [0.88, 0.58, 0.82]
+  );
+
+  addMesh(
+    opponent,
+    new THREE.ConeGeometry(0.2, 0.62, 12),
+    hair, -0.48, 3.56, 0.05
+  );
+
+  addMesh(
+    opponent,
+    new THREE.ConeGeometry(0.2, 0.62, 12),
+    hair, 0.48, 3.56, 0.05
+  );
+
+  const eyeMat = mat(0x25232a, 0.4);
+
+  addMesh(
+    opponent,
+    new THREE.SphereGeometry(0.055, 12, 10),
+    eyeMat, -0.2, 3.68, 0.55, [1, 1.2, 0.45]
+  );
+
+  addMesh(
+    opponent,
+    new THREE.SphereGeometry(0.055, 12, 10),
+    eyeMat, 0.2, 3.68, 0.55, [1, 1.2, 0.45]
+  );
+
+  addMesh(
+    opponent,
+    new THREE.SphereGeometry(0.035, 10, 8),
+    mat(0xb45e58), 0, 3.42, 0.59, [1, 0.55, 0.4]
+  );
+
+  const armL = addMesh(
+    opponent,
+    new THREE.CapsuleGeometry(0.16, 1.05, 4, 10),
+    shirt, -0.95, 1.82, 0.62
+  );
+
+  armL.rotation.x = -1.0;
+  armL.rotation.z = -0.22;
+
+  const armR = addMesh(
+    opponent,
+    new THREE.CapsuleGeometry(0.16, 1.05, 4, 10),
+    shirt, 0.95, 1.82, 0.62
+  );
+
+  armR.rotation.x = -1.0;
+  armR.rotation.z = 0.22;
+
+  addMesh(
+    opponent,
+    new THREE.SphereGeometry(0.19, 16, 12),
+    skin, -1.1, 1.42, 1.0, [1.15, 0.55, 1.2]
+  );
+
+  addMesh(
+    opponent,
+    new THREE.SphereGeometry(0.19, 16, 12),
+    skin, 1.1, 1.42, 1.0, [1.15, 0.55, 1.2]
+  );
+
+  // Player hand cards
   const handCards = [];
-  const handColors = [0x8f342b, 0x315d91, 0x477448, 0x8b642c, 0x633f80];
+
+  const handColors = [
+    0x8f342b,
+    0x315d91,
+    0x477448,
+    0x8b642c,
+    0x633f80
+  ];
+
   for (let i = 0; i < 5; i++) {
     const handCard = new THREE.Group();
     const offset = i - 2;
-    handCard.position.set(offset * 0.72, 1.52 - Math.abs(offset) * 0.075, 3.72 + Math.abs(offset) * 0.035);
-    // Turn each card upright toward the player and fan the outer cards outward.
-    handCard.rotation.set(Math.PI / 2, offset * -0.025, offset * -0.105);
-    handCard.userData.baseY = handCard.position.y;
+
+    handCard.position.set(
+      offset * 0.72,
+      1.52 - Math.abs(offset) * 0.075,
+      3.72 + Math.abs(offset) * 0.035
+    );
+
+    handCard.rotation.set(
+      Math.PI / 2,
+      offset * -0.025,
+      offset * -0.105
+    );
+
     handCard.userData.selected = false;
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.075, 1.18), mat(0x171412, 0.55));
-    edge.castShadow = true; edge.receiveShadow = true; handCard.add(edge);
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.77, 0.018, 1.13), mat(handColors[i], 0.48));
-    frame.position.y = 0.047; handCard.add(frame);
-    const artwork = new THREE.Mesh(new THREE.BoxGeometry(0.63, 0.012, 0.63), mat([0xd8a45b, 0x9bb4d2, 0xa5bd83, 0xd69b68, 0xb29bc9][i], 0.65));
-    artwork.position.set(0, 0.061, -0.08); handCard.add(artwork);
-    const emblem = new THREE.Mesh(new THREE.CircleGeometry(0.17, 24), mat(handColors[i], 0.4));
-    emblem.rotation.x = -Math.PI / 2; emblem.position.set(0, 0.071, -0.08); handCard.add(emblem);
-    const titleBar = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.012, 0.09), mat(0xf0dfbd, 0.8));
-    titleBar.position.set(0, 0.062, 0.43); handCard.add(titleBar);
-    handCard.traverse((object) => { if (object.isMesh) object.userData.handCard = handCard; });
+    handCard.userData.placed = false;
+    handCard.userData.charged = false;
+
+    const edge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.82, 0.075, 1.18),
+      mat(0x171412, 0.55)
+    );
+
+    edge.castShadow = true;
+    edge.receiveShadow = true;
+    handCard.add(edge);
+
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.77, 0.018, 1.13),
+      mat(handColors[i], 0.48)
+    );
+
+    frame.position.y = 0.047;
+    handCard.add(frame);
+
+    const artwork = new THREE.Mesh(
+      new THREE.BoxGeometry(0.63, 0.012, 0.63),
+      mat([0xd8a45b, 0x9bb4d2, 0xa5bd83, 0xd69b68, 0xb29bc9][i], 0.65)
+    );
+
+    artwork.position.set(0, 0.061, -0.08);
+    handCard.add(artwork);
+
+    const emblem = new THREE.Mesh(
+      new THREE.CircleGeometry(0.17, 24),
+      mat(handColors[i], 0.4)
+    );
+
+    emblem.rotation.x = -Math.PI / 2;
+    emblem.position.set(0, 0.071, -0.08);
+    handCard.add(emblem);
+
+    const titleBar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.58, 0.012, 0.09),
+      mat(0xf0dfbd, 0.8)
+    );
+
+    titleBar.position.set(0, 0.062, 0.43);
+    handCard.add(titleBar);
+
+    handCard.traverse((object) => {
+      if (object.isMesh) {
+        object.userData.handCard = handCard;
+      }
+    });
+
     scene.add(handCard);
     handCards.push(handCard);
   }
 
-  // Drag a hand card onto the player's battle zone.
+  // Arrange hand cards in fixed positions
+  function arrangeHand() {
+    const remaining = handCards.filter(
+      card => !card.userData.placed && !card.userData.charged
+    );
+
+    const center = (remaining.length - 1) / 2;
+
+    remaining.forEach((card, i) => {
+      const offset = i - center;
+
+      card.userData.baseX = offset * 0.72;
+      card.userData.baseY = 1.52 - Math.abs(offset) * 0.075;
+      card.userData.baseZ = 3.72 + Math.abs(offset) * 0.035;
+      card.userData.baseRotationZ = offset * -0.105;
+    });
+  }
+
+  arrangeHand();
+
+  // Card selection
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
-  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.52);
-  const dragPoint = new THREE.Vector3();
-  let activeDrag = null;
-  let pointerStart = null;
-  let movedDuringDrag = false;
+
+  let selectedCard = null;
 
   function updatePointer(event) {
     const rect = renderer.domElement.getBoundingClientRect();
+
     pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
     raycaster.setFromCamera(pointer, camera);
   }
 
+  function selectCard(card) {
+    if (selectedCard === card) {
+      selectedCard.userData.selected = false;
+      selectedCard = null;
+      return;
+    }
+
+    if (selectedCard) {
+      selectedCard.userData.selected = false;
+    }
+
+    selectedCard = card;
+    selectedCard.userData.selected = true;
+  }
+
+  // Use selected card
+  function useSelectedCard() {
+    if (!selectedCard) return;
+
+    const card = selectedCard;
+
+    card.userData.placed = true;
+    card.userData.selected = false;
+
+    const usedCount = handCards.filter(
+      item => item.userData.placed
+    ).length;
+
+    card.position.set(
+      -2.4 + ((usedCount - 1) % 5) * 1.2,
+      1.47,
+      1.85
+    );
+
+    card.rotation.set(0, 0, 0);
+
+    selectedCard = null;
+    arrangeHand();
+  }
+
+  // Charge selected card
+  function chargeSelectedCard() {
+    if (!selectedCard) return;
+
+    const card = selectedCard;
+
+    card.userData.charged = true;
+    card.userData.selected = false;
+
+    const manaCount = handCards.filter(
+      item => item.userData.charged
+    ).length;
+
+    card.position.set(
+      -3.5 + ((manaCount - 1) % 7) * 1.0,
+      1.47,
+      -1.75
+    );
+
+    card.rotation.set(0, Math.PI, 0);
+
+    selectedCard = null;
+    arrangeHand();
+  }
+
+  // Action buttons
+  const buttonContainer = document.createElement("div");
+
+  buttonContainer.style.cssText = `
+    position: absolute;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 12px;
+    z-index: 10;
+    pointer-events: auto;
+  `;
+
+  function createButton(label, color, action) {
+    const button = document.createElement("button");
+
+    button.textContent = label;
+
+    button.style.cssText = `
+      padding: 13px 25px;
+      border: 2px solid rgba(255,255,255,0.5);
+      border-radius: 10px;
+      background: ${color};
+      color: white;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.35);
+      touch-action: manipulation;
+    `;
+
+    button.addEventListener("pointerdown", event => {
+      event.stopPropagation();
+    });
+
+    button.addEventListener("click", event => {
+      event.stopPropagation();
+      action();
+    });
+
+    buttonContainer.appendChild(button);
+    return button;
+  }
+
+  createButton("使用", "#a33c32", useSelectedCard);
+  createButton("チャージ", "#315d91", chargeSelectedCard);
+
+  root.appendChild(buttonContainer);
+
+  // Pointer interaction
   renderer.domElement.addEventListener("pointerdown", (event) => {
     updatePointer(event);
-    const availableCards = handCards.filter((item) => !item.userData.placed);
+
+    const availableCards = handCards.filter(
+      card => !card.userData.placed && !card.userData.charged
+    );
+
     const hits = raycaster.intersectObjects(availableCards, true);
-    if (!hits.length) {
-      // Camera gestures can begin only in the upper half of the screen.
-      const viewRect = renderer.domElement.getBoundingClientRect();
-      if (event.clientY >= viewRect.top + viewRect.height / 2) {
-        event.preventDefault();
-        return;
-      }
-      cameraPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      if (cameraPointers.size === 1) cameraLastPoint = { x: event.clientX, y: event.clientY };
-      if (cameraPointers.size === 2) {
-        const points = [...cameraPointers.values()];
-        pinchStartDistance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
-      }
-      renderer.domElement.setPointerCapture(event.pointerId);
+
+    if (hits.length) {
+      const card = hits[0].object.userData.handCard;
+      selectCard(card);
+
       event.preventDefault();
       return;
     }
-    activeDrag = hits[0].object.userData.handCard;
-    pointerStart = { x: event.clientX, y: event.clientY };
-    movedDuringDrag = false;
-    activeDrag.userData.returnPosition = activeDrag.position.clone();
-    activeDrag.userData.selected = true;
+
+    // Camera gestures only in upper half
+    const rect = renderer.domElement.getBoundingClientRect();
+
+    if (event.clientY >= rect.top + rect.height / 2) {
+      event.preventDefault();
+      return;
+    }
+
+    cameraPointers.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY
+    });
+
+    if (cameraPointers.size === 1) {
+      cameraLastPoint = {
+        x: event.clientX,
+        y: event.clientY
+      };
+    }
+
+    if (cameraPointers.size === 2) {
+      const points = [...cameraPointers.values()];
+
+      pinchStartDistance = Math.hypot(
+        points[0].x - points[1].x,
+        points[0].y - points[1].y
+      );
+    }
+
     renderer.domElement.setPointerCapture(event.pointerId);
     event.preventDefault();
   });
 
+  // Camera movement
   renderer.domElement.addEventListener("pointermove", (event) => {
-    if (!activeDrag) {
-      if (!cameraPointers.has(event.pointerId)) return;
-      cameraPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      if (cameraPointers.size >= 2) {
-        const points = [...cameraPointers.values()];
-        const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
-        if (pinchStartDistance !== null && distance > 0) {
-          camera.fov = THREE.MathUtils.clamp(camera.fov * (pinchStartDistance / distance), 35, 72);
-          camera.updateProjectionMatrix();
-        }
-        pinchStartDistance = distance;
-      } else {
-        const point = cameraPointers.get(event.pointerId);
-        if (cameraLastPoint) {
-          cameraYaw -= (point.x - cameraLastPoint.x) * 0.006;
-          cameraPitch -= (point.y - cameraLastPoint.y) * 0.004;
-          updateCamera();
-        }
-        cameraLastPoint = { x: point.x, y: point.y };
+    if (!cameraPointers.has(event.pointerId)) return;
+
+    cameraPointers.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY
+    });
+
+    if (cameraPointers.size >= 2) {
+      const points = [...cameraPointers.values()];
+
+      const distance = Math.hypot(
+        points[0].x - points[1].x,
+        points[0].y - points[1].y
+      );
+
+      if (pinchStartDistance !== null && distance > 0) {
+        camera.fov = THREE.MathUtils.clamp(
+          camera.fov * (pinchStartDistance / distance),
+          35,
+          72
+        );
+
+        camera.updateProjectionMatrix();
       }
-      event.preventDefault();
-      return;
+
+      pinchStartDistance = distance;
+
+    } else {
+      const point = cameraPointers.get(event.pointerId);
+
+      if (cameraLastPoint) {
+        cameraYaw -= (point.x - cameraLastPoint.x) * 0.006;
+        cameraPitch -= (point.y - cameraLastPoint.y) * 0.004;
+
+        updateCamera();
+      }
+
+      cameraLastPoint = { ...point };
     }
-    if (Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 7) {
-      movedDuringDrag = true;
-    }
-    if (!movedDuringDrag) return;
-    updatePointer(event);
-    if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) {
-      activeDrag.position.x = THREE.MathUtils.clamp(dragPoint.x, -3.65, 3.65);
-      activeDrag.position.z = THREE.MathUtils.clamp(dragPoint.z, -2.55, 2.55);
-      activeDrag.position.y = 1.58;
-    }
+
     event.preventDefault();
   });
 
-  function finishDrag(event) {
-    if (!activeDrag) {
-      cameraPointers.delete(event.pointerId);
-      if (cameraPointers.size < 2) pinchStartDistance = null;
-      cameraLastPoint = cameraPointers.size === 1 ? { ...[...cameraPointers.values()][0] } : null;
-      if (event && renderer.domElement.hasPointerCapture(event.pointerId)) {
-        renderer.domElement.releasePointerCapture(event.pointerId);
-      }
-      return;
+  function finishCameraGesture(event) {
+    cameraPointers.delete(event.pointerId);
+
+    if (cameraPointers.size < 2) {
+      pinchStartDistance = null;
     }
-    if (movedDuringDrag) {
-      const insidePlayerZone =
-        activeDrag.position.x >= -3.35 &&
-        activeDrag.position.x <= 3.35 &&
-        activeDrag.position.z >= 0.95 &&
-        activeDrag.position.z <= 2.65;
-      if (insidePlayerZone) {
-        activeDrag.position.y = 1.47;
-        activeDrag.rotation.y = 0;
-        activeDrag.userData.placed = true;
-        activeDrag.userData.selected = false;
-      } else {
-        activeDrag.position.copy(activeDrag.userData.returnPosition);
-        activeDrag.userData.selected = false;
-      }
-    } else {
-      activeDrag.userData.selected = !activeDrag.userData.selected;
-    }
-    activeDrag = null;
-    pointerStart = null;
-    movedDuringDrag = false;
-    if (event && renderer.domElement.hasPointerCapture(event.pointerId)) {
+
+    cameraLastPoint = cameraPointers.size === 1
+      ? { ...[...cameraPointers.values()][0] }
+      : null;
+
+    if (renderer.domElement.hasPointerCapture(event.pointerId)) {
       renderer.domElement.releasePointerCapture(event.pointerId);
     }
   }
 
-  renderer.domElement.addEventListener("pointerup", finishDrag);
-  renderer.domElement.addEventListener("pointercancel", finishDrag);
+  renderer.domElement.addEventListener("pointerup", finishCameraGesture);
+  renderer.domElement.addEventListener("pointercancel", finishCameraGesture);
 
-  // Warm ceiling light
-  const ceiling = new THREE.Mesh(new THREE.SphereGeometry(0.12,16,12),mat(0xffe1a6,0.3));
-  ceiling.position.set(0,8,-1); scene.add(ceiling);
+  // Ceiling light
+  const ceiling = new THREE.Mesh(
+    new THREE.SphereGeometry(0.12, 16, 12),
+    mat(0xffe1a6, 0.3)
+  );
 
+  ceiling.position.set(0, 8, -1);
+  scene.add(ceiling);
+
+  // Resize
   function resize() {
     camera.aspect = innerWidth / innerHeight;
     camera.fov = innerWidth < 600 ? 54 : 48;
     camera.updateProjectionMatrix();
-    renderer.setSize(innerWidth,innerHeight);
-    renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
   }
-  addEventListener("resize",resize);
+
+  addEventListener("resize", resize);
   resize();
+
   loading.hidden = true;
 
+  // Animation
   function animate() {
     requestAnimationFrame(animate);
-    // Subtle idle motion gives the opponent a little life without distracting.
-    opponent.position.y = Math.sin(performance.now()*0.0008)*0.018;
+
+    opponent.position.y = Math.sin(performance.now() * 0.0008) * 0.018;
+
     for (const handCard of handCards) {
-      const targetY = handCard.userData.baseY + (handCard.userData.selected ? 0.34 : 0);
-      handCard.position.y += (targetY - handCard.position.y) * 0.22;
+      if (handCard.userData.placed || handCard.userData.charged) {
+        continue;
+      }
+
+      const targetY = handCard.userData.baseY +
+        (handCard.userData.selected ? 0.34 : 0);
+
+      handCard.position.x +=
+        (handCard.userData.baseX - handCard.position.x) * 0.22;
+
+      handCard.position.y +=
+        (targetY - handCard.position.y) * 0.22;
+
+      handCard.position.z +=
+        (handCard.userData.baseZ - handCard.position.z) * 0.22;
     }
-    renderer.render(scene,camera);
+
+    renderer.render(scene, camera);
   }
+
   animate();
+
 } catch (err) {
   console.error(err);
   loading.hidden = true;
