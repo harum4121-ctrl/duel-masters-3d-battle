@@ -1,0 +1,162 @@
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js";
+
+const root = document.querySelector("#game");
+const loading = document.querySelector("#loading");
+const errorBox = document.querySelector("#error");
+
+try {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xaaa19a);
+  scene.fog = new THREE.Fog(0xaaa19a, 13, 28);
+
+  const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 80);
+  camera.position.set(0, 4.7, 8.8);
+  camera.lookAt(0, 1.0, -0.4);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  root.insertBefore(renderer.domElement, root.firstChild);
+
+  scene.add(new THREE.HemisphereLight(0xffe9d2, 0x514238, 2.0));
+  const key = new THREE.DirectionalLight(0xffe0b5, 3.0);
+  key.position.set(-4, 9, 5);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.left = -9; key.shadow.camera.right = 9;
+  key.shadow.camera.top = 9; key.shadow.camera.bottom = -9;
+  scene.add(key);
+  const fill = new THREE.PointLight(0x9bb8ff, 35, 18);
+  fill.position.set(5, 4, -4);
+  scene.add(fill);
+
+  const mat = (color, roughness=0.8, metalness=0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const wood = mat(0x80512f);
+  const woodDark = mat(0x4b2c1c);
+  const wall = mat(0xaaa19a);
+  const floorMat = mat(0x6c6259);
+  const trim = mat(0x39251b);
+
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40,40), floorMat);
+  floor.rotation.x = -Math.PI/2; floor.position.y = -0.04; floor.receiveShadow = true; scene.add(floor);
+
+  // Quiet, uncluttered room
+  const backWall = new THREE.Mesh(new THREE.PlaneGeometry(30,14), wall);
+  backWall.position.set(0,6,-8); backWall.receiveShadow = true; scene.add(backWall);
+  const sideWall = new THREE.Mesh(new THREE.PlaneGeometry(22,14), mat(0x887e75));
+  sideWall.rotation.y = Math.PI/2; sideWall.position.set(-10,6,0); scene.add(sideWall);
+
+  // Table with a thick wooden top and four simple legs
+  const table = new THREE.Mesh(new THREE.BoxGeometry(9.2,0.34,6.5), wood);
+  table.position.set(0,1.12,0); table.castShadow = true; table.receiveShadow = true; scene.add(table);
+  const tabletop = new THREE.Mesh(new THREE.BoxGeometry(9.28,0.09,6.58), mat(0x9a6841));
+  tabletop.position.set(0,1.32,0); tabletop.castShadow = true; tabletop.receiveShadow = true; scene.add(tabletop);
+  for (const x of [-4.05,4.05]) for (const z of [-2.75,2.75]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.34,1.12,0.34), woodDark);
+    leg.position.set(x,0.53,z); leg.castShadow = true; scene.add(leg);
+  }
+
+  // Subtle card play areas engraved into the wood
+  function zone(z, color) {
+    const border = new THREE.Mesh(new THREE.BoxGeometry(6.9,0.018,1.75), mat(color));
+    border.position.set(0,1.372,z); scene.add(border);
+    const inner = new THREE.Mesh(new THREE.BoxGeometry(6.78,0.02,1.63), mat(0x795333));
+    inner.position.set(0,1.383,z); scene.add(inner);
+    for (let i=-2;i<=2;i++) {
+      const mark = new THREE.Mesh(new THREE.BoxGeometry(0.92,0.025,1.28), mat(0x9b754f));
+      mark.position.set(i*1.22,1.399,z); scene.add(mark);
+    }
+  }
+  zone(-1.75,0x59402e);
+  zone(1.85,0x59402e);
+
+  // Simple placeholder cards: beveled-looking stacked slabs with a colored face
+  function card(x,z,rotation,color,back=false) {
+    const group = new THREE.Group();
+    group.position.set(x,1.43,z);
+    group.rotation.y = rotation;
+    const side = new THREE.Mesh(new THREE.BoxGeometry(0.76,0.075,1.08), mat(0x211b18));
+    side.castShadow = true; side.receiveShadow = true; group.add(side);
+    const face = new THREE.Mesh(new THREE.BoxGeometry(0.72,0.018,1.04), mat(back?0x263b59:color,0.45));
+    face.position.y = 0.047; group.add(face);
+    const inset = new THREE.Mesh(new THREE.BoxGeometry(0.58,0.012,0.88), mat(back?0x49658a:0xe4c99b));
+    inset.position.y = 0.058; group.add(inset);
+    const emblem = new THREE.Mesh(new THREE.CircleGeometry(0.17,24), mat(back?0x9bb4d2:0x9b3b28,0.55));
+    emblem.rotation.x = -Math.PI/2; emblem.position.y=0.067; group.add(emblem);
+    scene.add(group);
+    return group;
+  }
+  for (let i=0;i<4;i++) card(-2.0+i*1.28,-1.72,Math.PI,0x8b3b2e,true);
+  for (let i=0;i<4;i++) card(-2.0+i*1.28,1.83,0,0x9a4a2f,true);
+  card(-3.85,-0.15,Math.PI,0x315f9b,true);
+  card(3.85,0.15,0,0x315f9b,true);
+
+  // Stylized anime-like opponent seated beyond the far edge of the table
+  const opponent = new THREE.Group();
+  opponent.position.set(0,0,-4.35);
+  scene.add(opponent);
+  const skin = mat(0xf0bd98);
+  const shirt = mat(0x314a70);
+  const hair = mat(0x29242b);
+  const pants = mat(0x292d39);
+  function addMesh(parent, geometry, material, x,y,z, scale) {
+    const mesh = new THREE.Mesh(geometry,material);
+    mesh.position.set(x,y,z);
+    if (scale) mesh.scale.set(...scale);
+    mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh);
+    return mesh;
+  }
+  // torso, shoulders and neck
+  addMesh(opponent,new THREE.CapsuleGeometry(0.68,1.0,5,12),shirt,0,2.1,0,[1.45,1.0,0.65]);
+  addMesh(opponent,new THREE.CylinderGeometry(0.2,0.23,0.34,16),skin,0,2.95,0);
+  // head and hair cap
+  addMesh(opponent,new THREE.SphereGeometry(0.62,24,18),skin,0,3.65,0,[0.82,1.0,0.76]);
+  addMesh(opponent,new THREE.SphereGeometry(0.65,24,16),hair,0,3.94,-0.08,[0.88,0.58,0.82]);
+  // side locks
+  addMesh(opponent,new THREE.ConeGeometry(0.2,0.62,12),hair,-0.48,3.56,0.05,[1,1,0.8]);
+  addMesh(opponent,new THREE.ConeGeometry(0.2,0.62,12),hair,0.48,3.56,0.05,[1,1,0.8]);
+  // simple face details, facing the player (+z)
+  const eyeMat = mat(0x25232a,0.4);
+  addMesh(opponent,new THREE.SphereGeometry(0.055,12,10),eyeMat,-0.2,3.68,0.55,[1,1.2,0.45]);
+  addMesh(opponent,new THREE.SphereGeometry(0.055,12,10),eyeMat,0.2,3.68,0.55,[1,1.2,0.45]);
+  addMesh(opponent,new THREE.SphereGeometry(0.035,10,8),mat(0xb45e58),0,3.42,0.59,[1,0.55,0.4]);
+  // arms resting toward the table
+  const armL = addMesh(opponent,new THREE.CapsuleGeometry(0.16,1.05,4,10),shirt,-0.95,1.82,0.62,[1,1,1]);
+  armL.rotation.x = -1.0; armL.rotation.z = -0.22;
+  const armR = addMesh(opponent,new THREE.CapsuleGeometry(0.16,1.05,4,10),shirt,0.95,1.82,0.62,[1,1,1]);
+  armR.rotation.x = -1.0; armR.rotation.z = 0.22;
+  addMesh(opponent,new THREE.SphereGeometry(0.19,16,12),skin,-1.1,1.42,1.0,[1.15,0.55,1.2]);
+  addMesh(opponent,new THREE.SphereGeometry(0.19,16,12),skin,1.1,1.42,1.0,[1.15,0.55,1.2]);
+
+  // Warm ceiling light
+  const ceiling = new THREE.Mesh(new THREE.SphereGeometry(0.12,16,12),mat(0xffe1a6,0.3));
+  ceiling.position.set(0,8,-1); scene.add(ceiling);
+
+  function resize() {
+    camera.aspect = innerWidth / innerHeight;
+    camera.fov = innerWidth < 600 ? 54 : 48;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth,innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+  }
+  addEventListener("resize",resize);
+  resize();
+  loading.hidden = true;
+
+  function animate() {
+    requestAnimationFrame(animate);
+    // Subtle idle motion gives the opponent a little life without distracting.
+    opponent.position.y = Math.sin(performance.now()*0.0008)*0.018;
+    renderer.render(scene,camera);
+  }
+  animate();
+} catch (err) {
+  console.error(err);
+  loading.hidden = true;
+  errorBox.hidden = false;
+}
