@@ -195,6 +195,12 @@ try {
     const availableCards = handCards.filter((item) => !item.userData.placed);
     const hits = raycaster.intersectObjects(availableCards, true);
     if (!hits.length) {
+      // Camera gestures can begin only in the upper half of the screen.
+      const viewRect = renderer.domElement.getBoundingClientRect();
+      if (event.clientY >= viewRect.top + viewRect.height / 2) {
+        event.preventDefault();
+        return;
+      }
       cameraPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       if (cameraPointers.size === 1) cameraLastPoint = { x: event.clientX, y: event.clientY };
       if (cameraPointers.size === 2) {
