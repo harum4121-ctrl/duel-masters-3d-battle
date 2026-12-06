@@ -157,19 +157,81 @@ try {
     handCards.push(handCard);
   }
 
-  // Tap a card to lift it; tap it again to return it to the hand.
+  // Drag a hand card onto the player's battle zone.
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
-  renderer.domElement.addEventListener("pointerdown", (event) => {
+  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.52);
+  const dragPoint = new THREE.Vector3();
+  let activeDrag = null;
+  let pointerStart = null;
+  let movedDuringDrag = false;
+
+  function updatePointer(event) {
     const rect = renderer.domElement.getBoundingClientRect();
     pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects(handCards, true);
+  }
+
+  renderer.domElement.addEventListener("pointerdown", (event) => {
+    updatePointer(event);
+    const availableCards = handCards.filter((item) => !item.userData.placed);
+    const hits = raycaster.intersectObjects(availableCards, true);
     if (!hits.length) return;
-    const chosen = hits[0].object.userData.handCard;
-    handCards.forEach((item) => { item.userData.selected = item === chosen ? !item.userData.selected : false; });
+    activeDrag = hits[0].object.userData.handCard;
+    pointerStart = { x: event.clientX, y: event.clientY };
+    movedDuringDrag = false;
+    activeDrag.userData.returnPosition = activeDrag.position.clone();
+    activeDrag.userData.selected = true;
+    renderer.domElement.setPointerCapture(event.pointerId);
+    event.preventDefault();
   });
+
+  renderer.domElement.addEventListener("pointermove", (event) => {
+    if (!activeDrag) return;
+    if (Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 7) {
+      movedDuringDrag = true;
+    }
+    if (!movedDuringDrag) return;
+    updatePointer(event);
+    if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) {
+      activeDrag.position.x = THREE.MathUtils.clamp(dragPoint.x, -3.65, 3.65);
+      activeDrag.position.z = THREE.MathUtils.clamp(dragPoint.z, -2.55, 2.55);
+      activeDrag.position.y = 1.58;
+    }
+    event.preventDefault();
+  });
+
+  function finishDrag(event) {
+    if (!activeDrag) return;
+    if (movedDuringDrag) {
+      const insidePlayerZone =
+        activeDrag.position.x >= -3.35 &&
+        activeDrag.position.x <= 3.35 &&
+        activeDrag.position.z >= 0.95 &&
+        activeDrag.position.z <= 2.65;
+      if (insidePlayerZone) {
+        activeDrag.position.y = 1.47;
+        activeDrag.rotation.y = 0;
+        activeDrag.userData.placed = true;
+        activeDrag.userData.selected = false;
+      } else {
+        activeDrag.position.copy(activeDrag.userData.returnPosition);
+        activeDrag.userData.selected = false;
+      }
+    } else {
+      activeDrag.userData.selected = !activeDrag.userData.selected;
+    }
+    activeDrag = null;
+    pointerStart = null;
+    movedDuringDrag = false;
+    if (event && renderer.domElement.hasPointerCapture(event.pointerId)) {
+      renderer.domElement.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  renderer.domElement.addEventListener("pointerup", finishDrag);
+  renderer.domElement.addEventListener("pointercancel", finishDrag);
 
   // Warm ceiling light
   const ceiling = new THREE.Mesh(new THREE.SphereGeometry(0.12,16,12),mat(0xffe1a6,0.3));
