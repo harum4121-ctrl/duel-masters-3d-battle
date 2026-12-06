@@ -133,6 +133,44 @@ try {
   addMesh(opponent,new THREE.SphereGeometry(0.19,16,12),skin,-1.1,1.42,1.0,[1.15,0.55,1.2]);
   addMesh(opponent,new THREE.SphereGeometry(0.19,16,12),skin,1.1,1.42,1.0,[1.15,0.55,1.2]);
 
+  // Player hand: five raised 3D cards along the near edge of the table.
+  const handCards = [];
+  const handColors = [0x8f342b, 0x315d91, 0x477448, 0x8b642c, 0x633f80];
+  for (let i = 0; i < 5; i++) {
+    const handCard = new THREE.Group();
+    handCard.position.set((i - 2) * 0.94, 1.47, 2.55 + Math.abs(i - 2) * 0.035);
+    handCard.rotation.y = (i - 2) * -0.055;
+    handCard.userData.baseY = handCard.position.y;
+    handCard.userData.selected = false;
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.075, 1.18), mat(0x171412, 0.55));
+    edge.castShadow = true; edge.receiveShadow = true; handCard.add(edge);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.77, 0.018, 1.13), mat(handColors[i], 0.48));
+    frame.position.y = 0.047; handCard.add(frame);
+    const artwork = new THREE.Mesh(new THREE.BoxGeometry(0.63, 0.012, 0.63), mat([0xd8a45b, 0x9bb4d2, 0xa5bd83, 0xd69b68, 0xb29bc9][i], 0.65));
+    artwork.position.set(0, 0.061, -0.08); handCard.add(artwork);
+    const emblem = new THREE.Mesh(new THREE.CircleGeometry(0.17, 24), mat(handColors[i], 0.4));
+    emblem.rotation.x = -Math.PI / 2; emblem.position.set(0, 0.071, -0.08); handCard.add(emblem);
+    const titleBar = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.012, 0.09), mat(0xf0dfbd, 0.8));
+    titleBar.position.set(0, 0.062, 0.43); handCard.add(titleBar);
+    handCard.traverse((object) => { if (object.isMesh) object.userData.handCard = handCard; });
+    scene.add(handCard);
+    handCards.push(handCard);
+  }
+
+  // Tap a card to lift it; tap it again to return it to the hand.
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  renderer.domElement.addEventListener("pointerdown", (event) => {
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(handCards, true);
+    if (!hits.length) return;
+    const chosen = hits[0].object.userData.handCard;
+    handCards.forEach((item) => { item.userData.selected = item === chosen ? !item.userData.selected : false; });
+  });
+
   // Warm ceiling light
   const ceiling = new THREE.Mesh(new THREE.SphereGeometry(0.12,16,12),mat(0xffe1a6,0.3));
   ceiling.position.set(0,8,-1); scene.add(ceiling);
@@ -152,6 +190,10 @@ try {
     requestAnimationFrame(animate);
     // Subtle idle motion gives the opponent a little life without distracting.
     opponent.position.y = Math.sin(performance.now()*0.0008)*0.018;
+    for (const handCard of handCards) {
+      const targetY = handCard.userData.baseY + (handCard.userData.selected ? 0.34 : 0);
+      handCard.position.y += (targetY - handCard.position.y) * 0.22;
+    }
     renderer.render(scene,camera);
   }
   animate();
