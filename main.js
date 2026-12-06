@@ -10,25 +10,24 @@ try {
   scene.fog = new THREE.Fog(0xaaa19a, 13, 28);
 
   const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 80);
-  const cameraTarget = new THREE.Vector3(0, 1.0, -0.4);
+  // Fixed first-person seat: rotate only the view direction, never the camera position.
   camera.position.set(0, 4.7, 8.8);
-  camera.lookAt(cameraTarget);
-  let cameraRadius = camera.position.distanceTo(cameraTarget);
-  let cameraTheta = Math.atan2(camera.position.x - cameraTarget.x, camera.position.z - cameraTarget.z);
-  let cameraPhi = Math.acos((camera.position.y - cameraTarget.y) / cameraRadius);
+  const seatPosition = camera.position.clone();
+  const initialDirection = new THREE.Vector3(0, 1.0, -0.4).sub(seatPosition).normalize();
+  let cameraYaw = Math.atan2(initialDirection.x, -initialDirection.z);
+  let cameraPitch = Math.asin(initialDirection.y);
   const cameraPointers = new Map();
   let cameraLastPoint = null;
   let pinchStartDistance = null;
   function updateCamera() {
-    cameraPhi = THREE.MathUtils.clamp(cameraPhi, 0.48, 1.28);
-    cameraRadius = THREE.MathUtils.clamp(cameraRadius, 6.0, 15.5);
-    const sinPhi = Math.sin(cameraPhi);
-    camera.position.set(
-      cameraTarget.x + cameraRadius * sinPhi * Math.sin(cameraTheta),
-      cameraTarget.y + cameraRadius * Math.cos(cameraPhi),
-      cameraTarget.z + cameraRadius * sinPhi * Math.cos(cameraTheta)
+    cameraPitch = THREE.MathUtils.clamp(cameraPitch, -0.28, 0.48);
+    camera.position.copy(seatPosition);
+    const direction = new THREE.Vector3(
+      Math.sin(cameraYaw) * Math.cos(cameraPitch),
+      Math.sin(cameraPitch),
+      -Math.cos(cameraYaw) * Math.cos(cameraPitch)
     );
-    camera.lookAt(cameraTarget);
+    camera.lookAt(seatPosition.clone().add(direction));
   }
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
@@ -223,15 +222,15 @@ try {
         const points = [...cameraPointers.values()];
         const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
         if (pinchStartDistance !== null && distance > 0) {
-          cameraRadius *= pinchStartDistance / distance;
-          updateCamera();
+          camera.fov = THREE.MathUtils.clamp(camera.fov * (pinchStartDistance / distance), 35, 72);
+          camera.updateProjectionMatrix();
         }
         pinchStartDistance = distance;
       } else {
         const point = cameraPointers.get(event.pointerId);
         if (cameraLastPoint) {
-          cameraTheta -= (point.x - cameraLastPoint.x) * 0.006;
-          cameraPhi -= (point.y - cameraLastPoint.y) * 0.004;
+          cameraYaw -= (point.x - cameraLastPoint.x) * 0.006;
+          cameraPitch -= (point.y - cameraLastPoint.y) * 0.004;
           updateCamera();
         }
         cameraLastPoint = { x: point.x, y: point.y };
