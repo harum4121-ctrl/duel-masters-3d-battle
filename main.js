@@ -162,59 +162,38 @@ try {
     }
   }
 
-  // Play zones
-  function zone(z, color) {
+  // Duel Masters field layout
+  // Battle zones sit in the center, with shields in front and side zones
+  // mirrored for the opponent.
+  function zone(x, z, width, depth, color = 0x59402e) {
     const border = new THREE.Mesh(
-      new THREE.BoxGeometry(8.8, 0.018, 1.85),
+      new THREE.BoxGeometry(width, 0.025, depth),
       mat(color)
     );
-
-    border.position.set(0, 1.372, z);
-    scene.add(border);
-
-    const inner = new THREE.Mesh(
-      new THREE.BoxGeometry(8.68, 0.02, 1.73),
-      mat(0x795333)
-    );
-
-    inner.position.set(0, 1.383, z);
-    scene.add(inner);
-
-    for (let i = -3; i <= 3; i++) {
-      const mark = new THREE.Mesh(
-        new THREE.BoxGeometry(0.98, 0.025, 1.35),
-        mat(0x9b754f)
-      );
-
-      mark.position.set(i * 1.22, 1.399, z);
-      scene.add(mark);
-    }
-  }
-
-  // Opponent and player battle zones
-  zone(-1.75, 0x59402e);
-  zone(1.85, 0x59402e);
-
-  // Mana zone: left side of the player
-  function sideZone(x, z, color) {
-    const border = new THREE.Mesh(
-      new THREE.BoxGeometry(1.65, 0.025, 4.9),
-      mat(color)
-    );
-
     border.position.set(x, 1.385, z);
     scene.add(border);
 
     const inner = new THREE.Mesh(
-      new THREE.BoxGeometry(1.53, 0.025, 4.78),
+      new THREE.BoxGeometry(width - 0.12, 0.025, depth - 0.12),
       mat(0x795333)
     );
-
     inner.position.set(x, 1.402, z);
     scene.add(inner);
   }
 
-  sideZone(-4.35, 0, 0x59402e);
+  // Main battle zones
+  zone(0, -1.45, 8.45, 1.55);
+  zone(0, 1.45, 8.45, 1.55);
+
+  // Side zones for mana, deck and graveyard
+  zone(-4.45, -2.75, 1.45, 2.05);
+  zone(4.45, -2.75, 1.45, 2.05);
+  zone(-4.45, 2.75, 1.45, 2.05);
+  zone(4.45, 2.75, 1.45, 2.05);
+
+  // Shield zones: five cards in a row, mirrored for both players
+  zone(0, -2.65, 6.55, 1.25);
+  zone(0, 2.65, 6.55, 1.25);
 
   // Card function
   function card(x, z, rotation, color, back = false) {
@@ -261,17 +240,24 @@ try {
     return group;
   }
 
-  // Opponent cards
-  for (let i = 0; i < 4; i++) {
-    card(-2.0 + i * 1.28, -1.72, Math.PI, 0x8b3b2e, true);
+  // Five shields for each player
+  for (let i = 0; i < 5; i++) {
+    const x = (i - 2) * 1.22;
+    card(x, -2.65, Math.PI, 0x315f9b, true);
+    card(x, 2.65, 0, 0x315f9b, true);
   }
 
-  for (let i = 0; i < 4; i++) {
-    card(-2.0 + i * 1.28, 1.83, 0, 0x9a4a2f, true);
-  }
+  // Deck and graveyard cards, mirrored across the table
+  card(4.45, 2.45, 0, 0x315f9b, true);   // Player deck
+  card(4.45, 3.05, 0, 0x477448, false);  // Player graveyard
+  card(-4.45, -2.45, Math.PI, 0x315f9b, true);  // Opponent deck
+  card(-4.45, -3.05, Math.PI, 0x477448, false); // Opponent graveyard
 
-  card(-3.85, -0.15, Math.PI, 0x315f9b, true);
-  card(3.85, 0.15, 0, 0x315f9b, true);
+  // Mana cards, placed in the outer side zones
+  for (let i = 0; i < 4; i++) {
+    card(-4.45, 2.15 + i * 0.38, 0, 0x477448, false);
+    card(4.45, -2.15 - i * 0.38, Math.PI, 0x477448, false);
+  }
 
   // Opponent character
   const opponent = new THREE.Group();
