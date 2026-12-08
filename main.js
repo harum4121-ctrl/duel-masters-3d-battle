@@ -406,9 +406,9 @@ try {
     const offset = i - 2;
 
     handCard.position.set(
-      offset * 0.72,
-      1.52 - Math.abs(offset) * 0.075,
-      6.65 + Math.abs(offset) * 0.035
+      offset * 0.48,
+      1.62 - Math.abs(offset) * 0.025,
+      7.15 + Math.abs(offset) * 0.035
     );
 
     handCard.rotation.set(
@@ -487,9 +487,9 @@ try {
     remaining.forEach((card, i) => {
       const offset = i - center;
 
-      card.userData.baseX = offset * 0.72;
-      card.userData.baseY = 1.52 - Math.abs(offset) * 0.075;
-      card.userData.baseZ = 6.65 + Math.abs(offset) * 0.035;
+      card.userData.baseX = offset * 0.48;
+      card.userData.baseY = 1.62 - Math.abs(offset) * 0.025;
+      card.userData.baseZ = 7.15 + Math.abs(offset) * 0.035;
     });
   }
 
