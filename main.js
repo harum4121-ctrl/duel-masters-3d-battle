@@ -476,20 +476,28 @@ try {
     handCards.push(handCard);
   }
 
-  // Fixed hand arrangement
+  // Horizontally scrollable hand
+  let handScrollOffset = 0;
+  const handCardSpacing = 1.02;
+  const handViewportWidth = 3.25;
+
   function arrangeHand() {
     const remaining = handCards.filter(
       card => !card.userData.placed && !card.userData.charged
     );
 
     const center = (remaining.length - 1) / 2;
+    const contentWidth = Math.max(0, (remaining.length - 1) * handCardSpacing);
+    const maxScroll = Math.max(0, (contentWidth - handViewportWidth) / 2);
+    handScrollOffset = THREE.MathUtils.clamp(handScrollOffset, -maxScroll, maxScroll);
 
     remaining.forEach((card, i) => {
       const offset = i - center;
 
-      card.userData.baseX = offset * 0.42;
-      card.userData.baseY = 3.35 - Math.abs(offset) * 0.025;
-      card.userData.baseZ = 6.35 + Math.abs(offset) * 0.025;
+      card.userData.baseX = offset * handCardSpacing - handScrollOffset;
+      card.userData.baseY = 3.35;
+      card.userData.baseZ = 6.35;
+      card.rotation.z = offset * -0.035;
     });
   }
 
@@ -631,28 +639,32 @@ try {
 
   root.appendChild(buttonContainer);
 
-  // Pointer interaction
+  // Pointer interaction: swipe the lower hand area to browse cards
+  const handPointers = new Map();
+
   renderer.domElement.addEventListener("pointerdown", event => {
-    updatePointer(event);
-
-    const availableCards = handCards.filter(
-      card => !card.userData.placed && !card.userData.charged
-    );
-
-    const hits = raycaster.intersectObjects(availableCards, true);
-
-    if (hits.length) {
-      const card = hits[0].object.userData.handCard;
-      selectCard(card);
-
-      event.preventDefault();
-      return;
-    }
-
-    // Camera gestures only in upper half
     const rect = renderer.domElement.getBoundingClientRect();
 
-    if (event.clientY >= rect.top + rect.height / 2) {
+    if (event.clientY >= rect.top + rect.height * 0.48) {
+      updatePointer(event);
+
+      const availableCards = handCards.filter(
+        card => !card.userData.placed && !card.userData.charged
+      );
+      const hits = raycaster.intersectObjects(availableCards, true);
+      const hitCard = hits.length
+        ? hits[0].object.userData.handCard
+        : null;
+
+      handPointers.set(event.pointerId, {
+        startX: event.clientX,
+        lastX: event.clientX,
+        startY: event.clientY,
+        card: hitCard,
+        dragging: false
+      });
+
+      renderer.domElement.setPointerCapture(event.pointerId);
       event.preventDefault();
       return;
     }
@@ -671,7 +683,6 @@ try {
 
     if (cameraPointers.size === 2) {
       const points = [...cameraPointers.values()];
-
       pinchStartDistance = Math.hypot(
         points[0].x - points[1].x,
         points[0].y - points[1].y
@@ -680,6 +691,57 @@ try {
 
     renderer.domElement.setPointerCapture(event.pointerId);
     event.preventDefault();
+  });
+
+  renderer.domElement.addEventListener("pointermove", event => {
+    const handPointer = handPointers.get(event.pointerId);
+    if (!handPointer) return;
+
+    const deltaX = event.clientX - handPointer.lastX;
+    const totalX = event.clientX - handPointer.startX;
+    const totalY = event.clientY - handPointer.startY;
+
+    if (!handPointer.dragging && Math.hypot(totalX, totalY) > 8) {
+      handPointer.dragging = true;
+    }
+
+    if (handPointer.dragging) {
+      const available = handCards.filter(
+        card => !card.userData.placed && !card.userData.charged
+      );
+      const contentWidth = Math.max(0, (available.length - 1) * handCardSpacing);
+      const maxScroll = Math.max(0, (contentWidth - handViewportWidth) / 2);
+      const rect = renderer.domElement.getBoundingClientRect();
+      handScrollOffset = THREE.MathUtils.clamp(
+        handScrollOffset - deltaX * (7.0 / rect.width),
+        -maxScroll,
+        maxScroll
+      );
+      arrangeHand();
+    }
+
+    handPointer.lastX = event.clientX;
+    event.preventDefault();
+  });
+
+  function finishHandGesture(event) {
+    const handPointer = handPointers.get(event.pointerId);
+    if (!handPointer) return;
+
+    if (!handPointer.dragging && handPointer.card) {
+      selectCard(handPointer.card);
+    }
+
+    handPointers.delete(event.pointerId);
+
+    if (renderer.domElement.hasPointerCapture(event.pointerId)) {
+      renderer.domElement.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  renderer.domElement.addEventListener("pointerup", finishHandGesture);
+  renderer.domElement.addEventListener("pointercancel", event => {
+    handPointers.delete(event.pointerId);
   });
 
   // Camera movement
