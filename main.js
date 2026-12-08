@@ -1,6 +1,123 @@
 
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js";
 
+// 2D版から引き継いだカードデータ（対戦処理にはまだ接続していません）
+const CARD_DATABASE = [
+  {
+    id: "bolshack-dragon",
+    name: "ボルシャック・ドラゴン",
+    civilization: "火",
+    color: "fire",
+    cost: 6,
+    type: "クリーチャー",
+    race: "アーマード・ドラゴン",
+    power: 6000,
+    abilities: ["W・ブレイカー", "攻撃中、自分の墓地にある火のカード1枚につきパワー+1000"],
+    keywords: { wBreaker: true, attackGraveFirePower: 1000 }
+  },
+  {
+    id: "blaze-claw",
+    name: "凶戦士ブレイズ・クロー",
+    civilization: "火",
+    color: "fire",
+    cost: 1,
+    type: "クリーチャー",
+    race: "ドラゴノイド",
+    power: 1000,
+    abilities: ["可能なら毎ターン攻撃する"],
+    keywords: { mustAttack: true }
+  },
+  {
+    id: "kokko-lupia",
+    name: "コッコ・ルピア",
+    civilization: "火",
+    color: "fire",
+    cost: 3,
+    type: "クリーチャー",
+    race: "ファイアー・バード",
+    power: 1000,
+    abilities: ["自分のドラゴンの召喚コストを2少なくする（最低1）"],
+    keywords: { dragonCostReduction: 2 }
+  },
+  {
+    id: "yuai-no-tenbin",
+    name: "友愛の天秤",
+    civilization: "火",
+    color: "fire",
+    cost: 2,
+    type: "呪文",
+    abilities: ["S・トリガー", "自分の手札を1枚捨てて2枚引く、または相手のパワー2000以下のクリーチャー1体を破壊する"],
+    keywords: { sTrigger: true, discardDraw2: true, destroyPowerLimit: 2000 }
+  },
+  {
+    id: "bolshack-ballista-dragon",
+    name: "ボルシャック・バリスタ・ドラゴン",
+    civilization: "火",
+    color: "fire",
+    cost: 5,
+    type: "クリーチャー",
+    race: "アーマード・ドラゴン",
+    power: 5000,
+    abilities: ["S・トリガー", "スピードアタッカー", "登場時、相手のコスト4以下のクリーチャー1体を破壊する"],
+    keywords: { sTrigger: true, speedAttacker: true, destroyCostLimit: 4 }
+  },
+  {
+    id: "super-ryu-king-bolshack",
+    name: "超竜キング・ボルシャック",
+    civilization: "火",
+    color: "fire",
+    cost: 7,
+    type: "進化クリーチャー",
+    race: "アーマード・ドラゴン",
+    power: 13000,
+    abilities: ["進化：自分の火のドラゴン1体の上に置く", "G・ゼロ：自分のバトルゾーンにボルシャック・ドラゴンがあればコストを支払わずに召喚してもよい", "T・ブレイカー", "攻撃中、自分の墓地にある火のカード1枚につきパワー+1000"],
+    keywords: { evolution: true, evolutionColor: "fire", gZeroBolshackDragon: true, tBreaker: true, powerAttackerPerFireGrave: 1000 }
+  },
+  {
+    id: "bolshack-fire",
+    name: "ボルシャック・ファイアー",
+    civilization: "火",
+    color: "fire",
+    cost: 7,
+    type: "呪文",
+    abilities: ["S・トリガー", "アタック・チャンス：ボルシャックが攻撃する時に唱えてもよい。自分のクリーチャー1体のパワーを墓地の火のカード1枚につき+1000し、相手クリーチャー1体とバトルさせる"],
+    keywords: { sTrigger: true, attackChanceBolshack: true, powerBoostPerFireGrave: 1000 }
+  },
+  {
+    id: "bolshack-galawald",
+    name: "ボルシャック・ガラワルド",
+    civilization: "火",
+    color: "fire",
+    cost: 8,
+    type: "クリーチャー",
+    race: "アーマード・ドラゴン",
+    power: 9000,
+    abilities: ["スピードアタッカー", "W・ブレイカー", "両方のバトルゾーンにあるクリーチャー1体につき召喚コスト-1（最低1）", "登場時または攻撃時、相手クリーチャー1体とバトルしてもよい。勝った時、1枚引いてもよい"],
+    keywords: { speedAttacker: true, wBreaker: true, galawald: true }
+  },
+  {
+    id: "boryu-no-kakusei",
+    name: "暴龍の覚醒",
+    civilization: "火",
+    color: "fire",
+    cost: 3,
+    type: "呪文",
+    race: "オリジナル",
+    abilities: ["自分のシールドを1枚手札に加える（S・トリガーは使えない）。その後、自分のクリーチャーを好きな数破壊してもよい。3体以上破壊した場合、手札からドラゴンを持つクリーチャー1体をコストを支払わずに出してもよい"],
+    keywords: { boryuAwakening: true }
+  },
+  {
+    id: "kirimomi-yama-arashi",
+    name: "キリモミ・ヤマアラシ",
+    civilization: "火",
+    color: "fire",
+    cost: 1,
+    type: "呪文",
+    abilities: ["このターン、次に召喚する自分のクリーチャーのコストを1少なくし（最低1）、スピードアタッカーを与える"],
+    keywords: { kirimomiYamaArashi: true }
+  }
+];
+
 const root = document.querySelector("#game");
 const loading = document.querySelector("#loading");
 const errorBox = document.querySelector("#error");
