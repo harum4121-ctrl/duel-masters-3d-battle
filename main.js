@@ -8,7 +8,7 @@ const errorBox = document.querySelector("#error");
 try {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xaaa19a);
-  scene.fog = new THREE.Fog(0xaaa19a, 13, 28);
+  scene.fog = new THREE.Fog(0xaaa19a, 16, 34);
 
   // Camera
   const camera = new THREE.PerspectiveCamera(
@@ -130,7 +130,7 @@ try {
 
   // Table
   const table = new THREE.Mesh(
-    new THREE.BoxGeometry(11.4, 0.34, 7.8),
+    new THREE.BoxGeometry(11.4, 0.34, 15.5),
     wood
   );
 
@@ -140,7 +140,7 @@ try {
   scene.add(table);
 
   const tabletop = new THREE.Mesh(
-    new THREE.BoxGeometry(11.48, 0.09, 7.88),
+    new THREE.BoxGeometry(11.48, 0.09, 15.58),
     mat(0x9a6841)
   );
 
@@ -150,7 +150,7 @@ try {
   scene.add(tabletop);
 
   for (const x of [-5.05, 5.05]) {
-    for (const z of [-3.35, 3.35]) {
+    for (const z of [-7.1, 7.1]) {
       const leg = new THREE.Mesh(
         new THREE.BoxGeometry(0.34, 1.12, 0.34),
         woodDark
@@ -182,18 +182,15 @@ try {
   }
 
   // Main battle zones
-  zone(0, -1.45, 8.45, 1.55);
-  zone(0, 1.45, 8.45, 1.55);
+  zone(0, -1.45, 8.45, 1.65);
+  zone(0, 1.45, 8.45, 1.65);
 
-  // Side zones for mana, deck and graveyard
-  zone(-4.45, -2.75, 1.45, 2.05);
-  zone(4.45, -2.75, 1.45, 2.05);
-  zone(-4.45, 2.75, 1.45, 2.05);
-  zone(4.45, 2.75, 1.45, 2.05);
-
-  // Shield zones: five cards in a row, mirrored for both players
-  zone(0, -2.65, 6.55, 1.25);
-  zone(0, 2.65, 6.55, 1.25);
+  // Longitudinal field layout: opponent at the far end, player near the camera.
+  // Side resource zones are arranged as horizontal rows across the table.
+  zone(0, -4.85, 8.7, 1.05); // Opponent mana
+  zone(0, -3.35, 8.7, 1.15); // Opponent graveyard / deck / shields
+  zone(0, 3.35, 8.7, 1.15);  // Player shields / deck / graveyard
+  zone(0, 4.85, 8.7, 1.05);  // Player mana
 
   // Card function
   function card(x, z, rotation, color, back = false) {
@@ -240,28 +237,30 @@ try {
     return group;
   }
 
-  // Five shields for each player
+  // Opponent resource row: graveyard, deck and shields
+  card(-3.45, -3.35, Math.PI, 0x477448, false); // Opponent graveyard
+  card(-2.15, -3.35, Math.PI, 0x315f9b, true);  // Opponent deck
   for (let i = 0; i < 5; i++) {
-    const x = (i - 2) * 1.22;
-    card(x, -2.65, Math.PI, 0x315f9b, true);
-    card(x, 2.65, 0, 0x315f9b, true);
+    card((i - 2) * 1.05, -3.35, Math.PI, 0x315f9b, true);
   }
 
-  // Deck and graveyard cards, mirrored across the table
-  card(4.45, 2.45, 0, 0x315f9b, true);   // Player deck
-  card(4.45, 3.05, 0, 0x477448, false);  // Player graveyard
-  card(-4.45, -2.45, Math.PI, 0x315f9b, true);  // Opponent deck
-  card(-4.45, -3.05, Math.PI, 0x477448, false); // Opponent graveyard
+  // Player resource row: shields, deck and graveyard
+  for (let i = 0; i < 5; i++) {
+    card((i - 2) * 1.05, 3.35, 0, 0x315f9b, true);
+  }
+  card(2.15, 3.35, 0, 0x315f9b, true);  // Player deck
+  card(3.45, 3.35, 0, 0x477448, false); // Player graveyard
 
-  // Mana cards, placed in the outer side zones
-  for (let i = 0; i < 4; i++) {
-    card(-4.45, 2.15 + i * 0.38, 0, 0x477448, false);
-    card(4.45, -2.15 - i * 0.38, Math.PI, 0x477448, false);
+  // Mana rows for both players
+  for (let i = 0; i < 6; i++) {
+    const x = (i - 2.5) * 0.9;
+    card(x, -4.85, Math.PI, 0x477448, false);
+    card(x, 4.85, 0, 0x477448, false);
   }
 
   // Opponent character
   const opponent = new THREE.Group();
-  opponent.position.set(0, 0, -4.35);
+  opponent.position.set(0, 0, -7.15);
   scene.add(opponent);
 
   const skin = mat(0xf0bd98);
@@ -409,7 +408,7 @@ try {
     handCard.position.set(
       offset * 0.72,
       1.52 - Math.abs(offset) * 0.075,
-      3.72 + Math.abs(offset) * 0.035
+      6.65 + Math.abs(offset) * 0.035
     );
 
     handCard.rotation.set(
@@ -490,7 +489,7 @@ try {
 
       card.userData.baseX = offset * 0.72;
       card.userData.baseY = 1.52 - Math.abs(offset) * 0.075;
-      card.userData.baseZ = 3.72 + Math.abs(offset) * 0.035;
+      card.userData.baseZ = 6.65 + Math.abs(offset) * 0.035;
     });
   }
 
@@ -571,9 +570,9 @@ try {
     // Mana zone: left side of player's view
     // Cards are arranged along the depth of the table.
     card.position.set(
-      -4.35,
+      -2.25 + (manaCount % 6) * 0.9,
       1.47,
-      -1.7 + manaCount * 0.85
+      4.85 + Math.floor(manaCount / 6) * 0.32
     );
 
     card.rotation.set(0, 0, 0);
