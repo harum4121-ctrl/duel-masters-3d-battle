@@ -679,54 +679,37 @@ try {
     return texture;
   }
 
-  handCardData.forEach((data, i) => {
+  const drawPile = CARD_DATABASE.slice(5).slice();
+  let drawIndex = 0;
+
+  function createHandCard(data, i) {
     const handCard = new THREE.Group();
     const offset = i - 2;
-
-    handCard.position.set(
-      offset * 0.42,
-      3.35 - Math.abs(offset) * 0.025,
-      6.35 + Math.abs(offset) * 0.025
-    );
-
-    handCard.rotation.set(
-      Math.PI / 2,
-      offset * -0.025,
-      offset * -0.105
-    );
-
+    handCard.position.set(offset * 0.42, 3.35 - Math.abs(offset) * 0.025, 6.35 + Math.abs(offset) * 0.025);
+    handCard.rotation.set(Math.PI / 2, offset * -0.025, offset * -0.105);
     handCard.userData.selected = false;
     handCard.userData.placed = false;
     handCard.userData.charged = false;
     handCard.userData.cardData = data;
-
-    const edge = new THREE.Mesh(
-      new THREE.BoxGeometry(0.82, 0.075, 1.18),
-      mat(0x171412, 0.48)
-    );
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.075, 1.18), mat(0x171412, 0.48));
     edge.castShadow = true;
     edge.receiveShadow = true;
     handCard.add(edge);
-
-    const face = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.78, 1.14),
-      new THREE.MeshStandardMaterial({
-        map: createCardFaceTexture(data),
-        roughness: 0.52,
-        metalness: 0.04
-      })
-    );
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 1.14), new THREE.MeshStandardMaterial({
+      map: createCardFaceTexture(data), roughness: 0.52, metalness: 0.04
+    }));
     face.rotation.x = -Math.PI / 2;
     face.position.y = 0.041;
     handCard.add(face);
-
     handCard.traverse(object => {
       if (object.isMesh) object.userData.handCard = handCard;
     });
-
     scene.add(handCard);
     handCards.push(handCard);
-  });
+    return handCard;
+  }
+
+  handCardData.forEach((data, i) => createHandCard(data, i));
 
   // Horizontally scrollable hand
   let handScrollOffset = 0;
@@ -754,6 +737,15 @@ try {
   }
 
   arrangeHand();
+
+  function drawCard() {
+    if (drawIndex >= drawPile.length) return;
+    const data = drawPile[drawIndex++];
+    createHandCard(data, handCards.length);
+    arrangeHand();
+    updateDeckCount();
+    if (drawIndex >= drawPile.length) drawButton.disabled = true;
+  }
 
   // Card selection
   const raycaster = new THREE.Raycaster();
@@ -886,6 +878,14 @@ try {
     return button;
   }
 
+  const drawButton = createButton("ドロー", "#477448", drawCard);
+  const deckCount = document.createElement("div");
+  deckCount.style.cssText = "position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:10;padding:7px 13px;border-radius:8px;background:rgba(25,20,17,.78);color:white;font-size:14px;font-weight:bold;pointer-events:none;";
+  root.appendChild(deckCount);
+  function updateDeckCount() {
+    deckCount.textContent = "山札：" + Math.max(0, drawPile.length - drawIndex) + "枚";
+  }
+  updateDeckCount();
   createButton("使用", "#a33c32", useSelectedCard);
   createButton("チャージ", "#315d91", chargeSelectedCard);
 
