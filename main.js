@@ -558,7 +558,7 @@ try {
     ctx.font = "bold 42px sans-serif";
     ctx.fillText(String(data.cost), 438, 82);
 
-    // Decorative fantasy illustration built from geometric shapes.
+    // Each card gets its own original fantasy illustration.
     const art = ctx.createLinearGradient(0, 145, 0, 500);
     art.addColorStop(0, style.main);
     art.addColorStop(1, style.light);
@@ -569,25 +569,72 @@ try {
     ctx.translate(256, 322);
     ctx.shadowColor = "#120d0a";
     ctx.shadowBlur = 24;
-    ctx.fillStyle = style.dark;
-    ctx.beginPath();
-    ctx.moveTo(-150, 100);
-    ctx.lineTo(-92, -72);
-    ctx.lineTo(-28, -28);
-    ctx.lineTo(0, -142);
-    ctx.lineTo(42, -28);
-    ctx.lineTo(112, -86);
-    ctx.lineTo(150, 100);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = style.accent;
-    ctx.beginPath();
-    ctx.arc(0, 8, 66, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = style.main;
-    ctx.beginPath();
-    ctx.arc(0, 8, 42, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.lineJoin = "round";
+
+    if (data.id === "bolshack-dragon") {
+      // Great dragon with wings, horns and a fiery core.
+      ctx.fillStyle = style.dark;
+      ctx.beginPath();
+      ctx.moveTo(-24, 90); ctx.lineTo(-170, -82); ctx.lineTo(-62, -48);
+      ctx.lineTo(-108, -156); ctx.lineTo(0, -78); ctx.lineTo(108, -156);
+      ctx.lineTo(62, -48); ctx.lineTo(170, -82); ctx.lineTo(24, 90);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = style.accent;
+      ctx.beginPath(); ctx.ellipse(0, 18, 58, 108, 0, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = style.main;
+      ctx.beginPath(); ctx.moveTo(-48,-44); ctx.lineTo(-18,-122); ctx.lineTo(0,-68);
+      ctx.lineTo(24,-122); ctx.lineTo(48,-44); ctx.lineTo(0,92); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#fff1c2";
+      ctx.beginPath(); ctx.arc(-20,-22,8,0,Math.PI*2); ctx.arc(20,-22,8,0,Math.PI*2); ctx.fill();
+    } else if (data.id === "blaze-claw") {
+      // Fast small dragon-like warrior charging forward.
+      ctx.fillStyle = style.dark;
+      ctx.beginPath(); ctx.moveTo(-125,105); ctx.lineTo(-58,-20); ctx.lineTo(-110,-118);
+      ctx.lineTo(-8,-72); ctx.lineTo(92,-132); ctx.lineTo(58,-22); ctx.lineTo(142,76);
+      ctx.lineTo(24,48); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = style.accent;
+      ctx.beginPath(); ctx.arc(8,-8,54,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle = style.dark; ctx.lineWidth = 18;
+      ctx.beginPath(); ctx.moveTo(-72,86); ctx.lineTo(112,-84); ctx.moveTo(-110,42); ctx.lineTo(80,-126); ctx.stroke();
+    } else if (data.id === "kokko-lupia") {
+      // A small fire bird with broad wings and a bright crest.
+      ctx.fillStyle = style.dark;
+      ctx.beginPath(); ctx.moveTo(0,90); ctx.bezierCurveTo(-150,35,-178,-90,-62,-72);
+      ctx.bezierCurveTo(-34,-145,34,-145,62,-72); ctx.bezierCurveTo(178,-90,150,35,0,90); ctx.fill();
+      ctx.fillStyle = style.accent;
+      ctx.beginPath(); ctx.ellipse(0,12,52,72,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = "#f8e6a5";
+      ctx.beginPath(); ctx.moveTo(-18,-52); ctx.lineTo(-42,-150); ctx.lineTo(0,-92);
+      ctx.lineTo(42,-150); ctx.lineTo(18,-52); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = style.dark;
+      ctx.beginPath(); ctx.moveTo(36,4); ctx.lineTo(104,24); ctx.lineTo(36,38); ctx.fill();
+    } else if (data.id === "yuai-no-tenbin") {
+      // Spell illustration: two opposing magical scales and energy rings.
+      ctx.strokeStyle = style.accent; ctx.lineWidth = 15;
+      ctx.beginPath(); ctx.arc(0,0,116,0,Math.PI*2); ctx.stroke();
+      ctx.fillStyle = style.dark;
+      ctx.fillRect(-10,-112,20,210);
+      ctx.fillRect(-100,-74,200,16);
+      ctx.beginPath(); ctx.moveTo(0,-144); ctx.lineTo(-34,-88); ctx.lineTo(34,-88); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "#fff0b8"; ctx.lineWidth = 10;
+      ctx.beginPath(); ctx.moveTo(-72,-58); ctx.lineTo(-112,36); ctx.lineTo(-30,36); ctx.closePath();
+      ctx.moveTo(72,-58); ctx.lineTo(30,36); ctx.lineTo(112,36); ctx.closePath(); ctx.stroke();
+      ctx.fillStyle = style.light;
+      ctx.beginPath(); ctx.arc(-72,50,34,0,Math.PI*2); ctx.arc(72,50,34,0,Math.PI*2); ctx.fill();
+    } else {
+      // Armored dragon warrior with shield and blazing spear.
+      ctx.fillStyle = style.dark;
+      ctx.beginPath(); ctx.moveTo(-96,110); ctx.lineTo(-70,-72); ctx.lineTo(-18,-116);
+      ctx.lineTo(0,-162); ctx.lineTo(28,-104); ctx.lineTo(94,-62);
+      ctx.lineTo(70,110); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = style.accent;
+      ctx.beginPath(); ctx.moveTo(-42,-38); ctx.lineTo(0,-88); ctx.lineTo(46,-38);
+      ctx.lineTo(30,62); ctx.lineTo(-30,62); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = style.light; ctx.lineWidth = 20;
+      ctx.beginPath(); ctx.moveTo(90,112); ctx.lineTo(150,-150); ctx.stroke();
+      ctx.fillStyle = "#fff0b8";
+      ctx.beginPath(); ctx.moveTo(150,-176); ctx.lineTo(176,-112); ctx.lineTo(132,-124); ctx.closePath(); ctx.fill();
+    }
     ctx.restore();
 
     // Type, race, ability and power panel
