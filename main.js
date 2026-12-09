@@ -507,18 +507,132 @@ try {
     [1.15, 0.55, 1.2]
   );
 
-  // Player hand cards
+  // Player hand cards: original Duel Masters-inspired card faces
   const handCards = [];
+  const handCardData = CARD_DATABASE.slice(0, 5);
+  const civilizationStyles = {
+    fire: { main: "#9d3027", dark: "#451714", light: "#f3bd67", accent: "#ffdf9c" },
+    water: { main: "#286b9d", dark: "#102d4b", light: "#9bd8f5", accent: "#d8f4ff" },
+    nature: { main: "#477448", dark: "#1b3822", light: "#b6d58b", accent: "#e8f6c9" },
+    light: { main: "#a58a3c", dark: "#4a3c17", light: "#f5e6a1", accent: "#fff8d7" },
+    darkness: { main: "#633f80", dark: "#281738", light: "#c4a1df", accent: "#f0d9ff" }
+  };
 
-  const handColors = [
-    0x8f342b,
-    0x315d91,
-    0x477448,
-    0x8b642c,
-    0x633f80
-  ];
+  function createCardFaceTexture(data) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 768;
+    const ctx = canvas.getContext("2d");
+    const style = civilizationStyles[data.color] || civilizationStyles.fire;
 
-  for (let i = 0; i < 5; i++) {
+    // Original illustration panel, not copied card artwork.
+    const gradient = ctx.createLinearGradient(0, 0, 512, 768);
+    gradient.addColorStop(0, style.light);
+    gradient.addColorStop(0.48, style.main);
+    gradient.addColorStop(1, style.dark);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 512, 768);
+
+    ctx.fillStyle = "#f4e8cb";
+    ctx.fillRect(18, 18, 476, 732);
+    ctx.fillStyle = style.dark;
+    ctx.fillRect(28, 28, 456, 712);
+
+    // Card title band and cost crystal
+    ctx.fillStyle = "#f4e8cb";
+    ctx.fillRect(44, 42, 350, 76);
+    ctx.fillStyle = "#211b18";
+    ctx.font = "bold 30px sans-serif";
+    ctx.textBaseline = "middle";
+    ctx.fillText(data.name, 58, 80, 322);
+
+    ctx.beginPath();
+    ctx.arc(438, 80, 38, 0, Math.PI * 2);
+    ctx.fillStyle = style.main;
+    ctx.fill();
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = "#f7e8c5";
+    ctx.stroke();
+    ctx.fillStyle = "#fff8e8";
+    ctx.textAlign = "center";
+    ctx.font = "bold 42px sans-serif";
+    ctx.fillText(String(data.cost), 438, 82);
+
+    // Decorative fantasy illustration built from geometric shapes.
+    const art = ctx.createLinearGradient(0, 145, 0, 500);
+    art.addColorStop(0, style.main);
+    art.addColorStop(1, style.light);
+    ctx.fillStyle = art;
+    ctx.fillRect(48, 145, 416, 350);
+
+    ctx.save();
+    ctx.translate(256, 322);
+    ctx.shadowColor = "#120d0a";
+    ctx.shadowBlur = 24;
+    ctx.fillStyle = style.dark;
+    ctx.beginPath();
+    ctx.moveTo(-150, 100);
+    ctx.lineTo(-92, -72);
+    ctx.lineTo(-28, -28);
+    ctx.lineTo(0, -142);
+    ctx.lineTo(42, -28);
+    ctx.lineTo(112, -86);
+    ctx.lineTo(150, 100);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = style.accent;
+    ctx.beginPath();
+    ctx.arc(0, 8, 66, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = style.main;
+    ctx.beginPath();
+    ctx.arc(0, 8, 42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Type, race, ability and power panel
+    ctx.fillStyle = "#f4e8cb";
+    ctx.fillRect(44, 510, 424, 210);
+    ctx.fillStyle = "#211b18";
+    ctx.textAlign = "left";
+    ctx.font = "bold 25px sans-serif";
+    ctx.fillText(data.type + (data.race ? " / " + data.race : ""), 60, 548, 390);
+
+    ctx.font = "22px sans-serif";
+    const abilityText = data.abilities.join("  ");
+    const words = abilityText.split("");
+    let line = "";
+    let y = 590;
+    for (const character of words) {
+      const test = line + character;
+      if (ctx.measureText(test).width > 382 && line) {
+        ctx.fillText(line, 60, y);
+        line = character;
+        y += 30;
+        if (y > 674) break;
+      } else {
+        line = test;
+      }
+    }
+    if (y <= 674 && line) ctx.fillText(line, 60, y);
+
+    if (data.power !== undefined) {
+      ctx.font = "bold 32px sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(" power " + data.power, 450, 704);
+    }
+
+    ctx.strokeStyle = "#f8e8bd";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(14, 14, 484, 740);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    return texture;
+  }
+
+  handCardData.forEach((data, i) => {
     const handCard = new THREE.Group();
     const offset = i - 2;
 
@@ -537,61 +651,35 @@ try {
     handCard.userData.selected = false;
     handCard.userData.placed = false;
     handCard.userData.charged = false;
+    handCard.userData.cardData = data;
 
     const edge = new THREE.Mesh(
       new THREE.BoxGeometry(0.82, 0.075, 1.18),
-      mat(0x171412, 0.55)
+      mat(0x171412, 0.48)
     );
-
     edge.castShadow = true;
     edge.receiveShadow = true;
     handCard.add(edge);
 
-    const frame = new THREE.Mesh(
-      new THREE.BoxGeometry(0.77, 0.018, 1.13),
-      mat(handColors[i], 0.48)
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.78, 1.14),
+      new THREE.MeshStandardMaterial({
+        map: createCardFaceTexture(data),
+        roughness: 0.52,
+        metalness: 0.04
+      })
     );
-
-    frame.position.y = 0.047;
-    handCard.add(frame);
-
-    const artwork = new THREE.Mesh(
-      new THREE.BoxGeometry(0.63, 0.012, 0.63),
-      mat(
-        [0xd8a45b, 0x9bb4d2, 0xa5bd83, 0xd69b68, 0xb29bc9][i],
-        0.65
-      )
-    );
-
-    artwork.position.set(0, 0.061, -0.08);
-    handCard.add(artwork);
-
-    const emblem = new THREE.Mesh(
-      new THREE.CircleGeometry(0.17, 24),
-      mat(handColors[i], 0.4)
-    );
-
-    emblem.rotation.x = -Math.PI / 2;
-    emblem.position.set(0, 0.071, -0.08);
-    handCard.add(emblem);
-
-    const titleBar = new THREE.Mesh(
-      new THREE.BoxGeometry(0.58, 0.012, 0.09),
-      mat(0xf0dfbd, 0.8)
-    );
-
-    titleBar.position.set(0, 0.062, 0.43);
-    handCard.add(titleBar);
+    face.rotation.x = -Math.PI / 2;
+    face.position.y = 0.041;
+    handCard.add(face);
 
     handCard.traverse(object => {
-      if (object.isMesh) {
-        object.userData.handCard = handCard;
-      }
+      if (object.isMesh) object.userData.handCard = handCard;
     });
 
     scene.add(handCard);
     handCards.push(handCard);
-  }
+  });
 
   // Horizontally scrollable hand
   let handScrollOffset = 0;
