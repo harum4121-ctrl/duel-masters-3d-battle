@@ -288,7 +288,10 @@ try {
   // Duel Masters field layout
   // Battle zones sit in the center, with shields in front and side zones
   // mirrored for the opponent.
-  // ゾーンの土台は置かず、カードをテーブルに直接配置する。
+  // ゾーンの土台は表示しない。呼び出し箇所との互換性のため関数は残す。
+  function zone() {
+    // intentionally empty
+  }
 
   // Main battle zones
   zone(0, -1.45, 8.45, 1.65);
@@ -1030,26 +1033,15 @@ try {
 
     if (overheadView) return;
 
-    cameraPointers.set(event.pointerId, {
-      x: event.clientX,
-      y: event.clientY
-    });
-
-    if (cameraPointers.size === 1) {
-      cameraLastPoint = {
-        x: event.clientX,
-        y: event.clientY
-      };
+    // 通常視点は固定。手札以外へのタップでは手札を収納する。
+    if (attackMode === "idle") setHandCollapsed(true);
+    updatePointer(event);
+    const fieldCards = handCards.filter(card => card.userData.placed);
+    const fieldHits = raycaster.intersectObjects(fieldCards, true);
+    if (fieldHits.length) {
+      const hit = fieldHits[0].object.userData.handCard;
+      if (hit) selectCard(hit);
     }
-
-    if (cameraPointers.size === 2) {
-      const points = [...cameraPointers.values()];
-      pinchStartDistance = Math.hypot(
-        points[0].x - points[1].x,
-        points[0].y - points[1].y
-      );
-    }
-
     renderer.domElement.setPointerCapture(event.pointerId);
     event.preventDefault();
   });
