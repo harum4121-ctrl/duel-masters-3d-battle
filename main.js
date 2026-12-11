@@ -856,6 +856,35 @@ try {
     updateDuelStatus();
   }
 
+  // Attack with a creature already on the battlefield.
+  function attackSelectedCard() {
+    if (!selectedCard || !selectedCard.userData.placed) {
+      alert("バトルゾーンにいる自分のクリーチャーを選んでください。");
+      return;
+    }
+    const targetChoice = window.prompt("攻撃先を入力してください。\\n0：相手プレイヤー\\n1以降：相手クリーチャーの番号");
+    if (targetChoice === null) return;
+    let result;
+    if (targetChoice.trim() === "0") {
+      result = duel.attack(selectedCard.userData.cardData.instanceId, "player");
+    } else {
+      const targetIndex = Number(targetChoice) - 1;
+      const cpuField = duel.state.players[1].field;
+      if (!Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex >= cpuField.length) {
+        alert("有効な攻撃先を入力してください。");
+        return;
+      }
+      result = duel.attack(selectedCard.userData.cardData.instanceId, "creature", cpuField[targetIndex].instanceId);
+    }
+    if (!result.ok) alert(result.message);
+    else {
+      selectedCard.userData.selected = false;
+      selectedCard = null;
+      updateDuelStatus();
+      alert(duel.state.log[0]);
+    }
+  }
+
   // Action buttons
   const buttonContainer = document.createElement("div");
 
@@ -908,6 +937,7 @@ try {
     duel.endPlayerTurn();
     syncHandFromEngine();
   });
+  createButton("攻撃", "#8a3d87", attackSelectedCard);
   createButton("召喚", "#a33c32", useSelectedCard);
   createButton("マナチャージ", "#315d91", chargeSelectedCard);
   updateDuelStatus();
@@ -963,7 +993,7 @@ try {
       updatePointer(event);
 
       const availableCards = handCards.filter(
-        card => !card.userData.placed && !card.userData.charged
+        card => card.userData.placed || (!card.userData.placed && !card.userData.charged)
       );
       const hits = raycaster.intersectObjects(availableCards, true);
       const hitCard = hits.length
