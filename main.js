@@ -149,13 +149,18 @@ try {
   let cameraLastPoint = null;
   let pinchStartDistance = null;
 
-  function updateCamera() {
-    cameraPitch = THREE.MathUtils.clamp(
-      cameraPitch,
-      -0.28,
-      0.48
-    );
+  let overheadView = false;
 
+  function updateCamera() {
+    if (overheadView) {
+      camera.position.set(0, 18, 0.01);
+      camera.up.set(0, 0, -1);
+      camera.lookAt(0, 1.15, 0);
+      return;
+    }
+
+    camera.up.set(0, 1, 0);
+    cameraPitch = THREE.MathUtils.clamp(cameraPitch, -0.28, 0.48);
     camera.position.copy(seatPosition);
 
     const direction = new THREE.Vector3(
@@ -891,6 +896,45 @@ try {
 
   root.appendChild(buttonContainer);
 
+  // View and leave controls
+  const viewControls = document.createElement("div");
+  viewControls.style.cssText = "position:absolute;top:calc(62px + env(safe-area-inset-top, 0px));right:12px;z-index:12;display:flex;flex-direction:column;gap:9px;pointer-events:auto;";
+
+  function createUtilityButton(label, color, action) {
+    const button = document.createElement("button");
+    button.textContent = label;
+    button.style.cssText = `
+      min-width:104px;padding:11px 13px;border:1px solid rgba(255,255,255,.55);
+      border-radius:10px;background:${color};color:#fff;font-size:13px;
+      font-weight:800;box-shadow:0 3px 9px rgba(0,0,0,.4);
+      touch-action:manipulation;
+    `;
+    button.addEventListener("pointerdown", event => event.stopPropagation());
+    button.addEventListener("click", event => {
+      event.stopPropagation();
+      action();
+    });
+    viewControls.appendChild(button);
+    return button;
+  }
+
+  const viewButton = createUtilityButton("真上から見る", "#315d91", () => {
+    overheadView = !overheadView;
+    viewButton.textContent = overheadView ? "通常視点に戻す" : "真上から見る";
+    cameraPointers.clear();
+    cameraLastPoint = null;
+    pinchStartDistance = null;
+    updateCamera();
+  });
+
+  createUtilityButton("離席する", "#8d3029", () => {
+    if (window.confirm("対戦を終了してショップに戻りますか？")) {
+      window.location.href = "./index.html";
+    }
+  });
+
+  root.appendChild(viewControls);
+
   // Pointer interaction: swipe the lower hand area to browse cards
   const handPointers = new Map();
 
@@ -920,6 +964,8 @@ try {
       event.preventDefault();
       return;
     }
+
+    if (overheadView) return;
 
     cameraPointers.set(event.pointerId, {
       x: event.clientX,
@@ -998,7 +1044,7 @@ try {
 
   // Camera movement
   renderer.domElement.addEventListener("pointermove", event => {
-    if (!cameraPointers.has(event.pointerId)) return;
+    if (overheadView || !cameraPointers.has(event.pointerId)) return;
 
     cameraPointers.set(event.pointerId, {
       x: event.clientX,
