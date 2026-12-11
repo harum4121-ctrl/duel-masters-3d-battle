@@ -735,7 +735,7 @@ try {
 
       card.userData.baseX = offset * handCardSpacing - handScrollOffset;
       card.userData.baseY = 3.35;
-      card.userData.baseZ = handCollapsed ? 8.15 : 6.35;
+      card.userData.baseZ = handCollapsed ? 8.65 : 6.85;
       card.rotation.z = offset * -0.018;
     });
   }
