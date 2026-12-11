@@ -1,5 +1,6 @@
 
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js";
+import { createDuelGame } from "./duel-engine.js";
 
 // 2D版から引き継いだカードデータ（対戦処理にはまだ接続していません）
 const CARD_DATABASE = [
@@ -117,6 +118,8 @@ const CARD_DATABASE = [
     keywords: { kirimomiYamaArashi: true }
   }
 ];
+
+const duel = createDuelGame(CARD_DATABASE);
 
 const root = document.querySelector("#game");
 const loading = document.querySelector("#loading");
@@ -514,7 +517,7 @@ try {
 
   // Player hand cards: original Duel Masters-inspired card faces
   const handCards = [];
-  const handCardData = CARD_DATABASE.slice(0, 5);
+  const handCardData = duel.state.players[0].hand.slice();
   const civilizationStyles = {
     fire: { main: "#9d3027", dark: "#451714", light: "#f3bd67", accent: "#ffdf9c" },
     water: { main: "#286b9d", dark: "#102d4b", light: "#9bd8f5", accent: "#d8f4ff" },
@@ -684,9 +687,6 @@ try {
     return texture;
   }
 
-  const drawPile = CARD_DATABASE.slice(5).slice();
-  let drawIndex = 0;
-
   function createHandCard(data, i) {
     const handCard = new THREE.Group();
     const offset = i - 2;
@@ -743,14 +743,26 @@ try {
 
   arrangeHand();
 
-  function drawCard() {
-    if (drawIndex >= drawPile.length) return;
-    const data = drawPile[drawIndex++];
-    createHandCard(data, handCards.length);
+  function syncHandFromEngine() {
+    const known = new Set(handCards.map(card => card.userData.cardData.instanceId));
+    for (const data of duel.state.players[0].hand) {
+      if (!known.has(data.instanceId)) createHandCard(data, handCards.length);
+    }
     arrangeHand();
-    updateDeckCount();
-    if (drawIndex >= drawPile.length) drawButton.disabled = true;
+    updateDuelStatus();
   }
+
+  function updateDuelStatus() {
+    const p = duel.state.players[0];
+    const cpu = duel.state.players[1];
+    deckCount.textContent = "あなた 山札:" + p.deck.length + " 手札:" + p.hand.length +
+      " マナ:" + p.mana.length + " バトル:" + p.field.length + " シールド:" + p.shields.length +
+      " ｜ CPU 山札:" + cpu.deck.length + " 手札:" + cpu.hand.length +
+      " マナ:" + cpu.mana.length + " バトル:" + cpu.field.length + " シールド:" + cpu.shields.length +
+      " ｜ " + (duel.state.winner !== null ? (duel.state.winner === 0 ? "あなたの勝利" : "CPUの勝利") :
+      (duel.state.activePlayer === 0 ? "あなたのターン" : "CPUのターン"));
+  }
+
 
   // Card selection
   const raycaster = new THREE.Raycaster();
@@ -787,6 +799,8 @@ try {
     if (!selectedCard) return;
 
     const card = selectedCard;
+    const result = duel.summon(card.userData.cardData.instanceId);
+    if (!result.ok) { alert(result.message); return; }
 
     const usedCount = handCards.filter(
       item => item.userData.placed
@@ -809,6 +823,7 @@ try {
 
     selectedCard = null;
     arrangeHand();
+    updateDuelStatus();
   }
 
   // Charge card: Mana Zone
@@ -816,6 +831,8 @@ try {
     if (!selectedCard) return;
 
     const card = selectedCard;
+    const result = duel.charge(card.userData.cardData.instanceId);
+    if (!result.ok) { alert(result.message); return; }
 
     const manaCount = handCards.filter(
       item => item.userData.charged
@@ -836,6 +853,7 @@ try {
 
     selectedCard = null;
     arrangeHand();
+    updateDuelStatus();
   }
 
   // Action buttons
@@ -883,16 +901,16 @@ try {
     return button;
   }
 
-  const drawButton = createButton("ドロー", "#477448", drawCard);
   const deckCount = document.createElement("div");
-  deckCount.style.cssText = "position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:10;padding:7px 13px;border-radius:8px;background:rgba(25,20,17,.78);color:white;font-size:14px;font-weight:bold;pointer-events:none;";
+  deckCount.style.cssText = "position:absolute;top:calc(54px + env(safe-area-inset-top, 0px));left:50%;transform:translateX(-50%);z-index:10;padding:7px 10px;max-width:94%;border-radius:8px;background:rgba(25,20,17,.86);color:white;font-size:10px;font-weight:bold;text-align:center;pointer-events:none;";
   root.appendChild(deckCount);
-  function updateDeckCount() {
-    deckCount.textContent = "山札：" + Math.max(0, drawPile.length - drawIndex) + "枚";
-  }
-  updateDeckCount();
-  createButton("使用", "#a33c32", useSelectedCard);
-  createButton("チャージ", "#315d91", chargeSelectedCard);
+  createButton("ターン終了", "#477448", () => {
+    duel.endPlayerTurn();
+    syncHandFromEngine();
+  });
+  createButton("召喚", "#a33c32", useSelectedCard);
+  createButton("マナチャージ", "#315d91", chargeSelectedCard);
+  updateDuelStatus();
 
   root.appendChild(buttonContainer);
 
