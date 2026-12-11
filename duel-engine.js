@@ -71,22 +71,19 @@ export function createDuelGame(cardDatabase) {
     note(card.name + "を召喚しました。");
     return { ok:true };
   }
-  function breakShields(player, attacker) {
+  function breakShields(player, attacker, selectedIndices = null) {
     const count = attacker.keywords && attacker.keywords.tBreaker ? 3 : attacker.keywords && attacker.keywords.wBreaker ? 2 : 1;
-    let broken = 0;
-    while (broken < count && player.shields.length) {
-      const shield = player.shields.shift();
-      player.hand.push(shield);
-      broken++;
-    }
-    note(attacker.name + "がシールドを" + broken + "枚ブレイク！");
-    if (!player.shields.length && broken === 0) {
-      state.winner = state.activePlayer;
-      note(player.name + "へのダイレクトアタック！勝利！");
-    }
-    return broken;
+    const indices = Array.isArray(selectedIndices)
+      ? [...new Set(selectedIndices)].filter(i => Number.isInteger(i) && i >= 0 && i < player.shields.length).slice(0, count)
+      : Array.from({ length: Math.min(count, player.shields.length) }, (_, i) => i);
+    indices.sort((a, b) => b - a);
+    const brokenCards = [];
+    for (const index of indices) brokenCards.unshift(player.shields.splice(index, 1)[0]);
+    player.hand.push(...brokenCards);
+    note(attacker.name + "がシールドを" + brokenCards.length + "枚ブレイク！");
+    return brokenCards.length;
   }
-  function attack(attackerInstanceId, target = "player", targetInstanceId = null) {
+  function attack(attackerInstanceId, target = "player", targetInstanceId = null, selectedShieldIndices = null) {
     if (state.winner !== null || state.activePlayer !== 0 || state.phase !== "main") return { ok:false, message:"あなたの攻撃フェイズではありません。" };
     const attacker = state.players[0].field.find(c => c.instanceId === attackerInstanceId);
     if (!attacker) return { ok:false, message:"攻撃するクリーチャーを選んでください。" };
@@ -120,8 +117,14 @@ export function createDuelGame(cardDatabase) {
       if (bPower >= aPower) { state.players[0].field = state.players[0].field.filter(c => c !== attacker); state.players[0].graveyard.push(attacker); }
       return { ok:true, blocked:true };
     }
-    if (defender.shields.length) breakShields(defender, attacker);
-    else { state.winner = 0; note("ダイレクトアタック！あなたの勝利！"); }
+    if (defender.shields.length) {
+      const needed = attacker.keywords && attacker.keywords.tBreaker ? 3 : attacker.keywords && attacker.keywords.wBreaker ? 2 : 1;
+      if (Array.isArray(selectedShieldIndices) && selectedShieldIndices.length < Math.min(needed, defender.shields.length)) {
+        attacker.attacked = false;
+        return { ok:false, message:"ブレイクするシールドを必要な枚数選んでください。" };
+      }
+      breakShields(defender, attacker, selectedShieldIndices);
+    } else { state.winner = 0; note("ダイレクトアタック！あなたの勝利！"); }
     return { ok:true };
   }
   function cpuTurn() {
