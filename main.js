@@ -148,9 +148,7 @@ try {
   let cameraYaw = Math.atan2(initialDirection.x, -initialDirection.z);
   let cameraPitch = Math.asin(initialDirection.y);
 
-  const cameraPointers = new Map();
-  let cameraLastPoint = null;
-  let pinchStartDistance = null;
+  // 通常視点は固定。真上視点への切り替えだけを残す。
 
   let overheadView = false;
 
@@ -290,21 +288,7 @@ try {
   // Duel Masters field layout
   // Battle zones sit in the center, with shields in front and side zones
   // mirrored for the opponent.
-  function zone(x, z, width, depth, color = 0x59402e) {
-    const border = new THREE.Mesh(
-      new THREE.BoxGeometry(width, 0.025, depth),
-      mat(color)
-    );
-    border.position.set(x, 1.385, z);
-    scene.add(border);
-
-    const inner = new THREE.Mesh(
-      new THREE.BoxGeometry(width - 0.12, 0.025, depth - 0.12),
-      mat(0x795333)
-    );
-    inner.position.set(x, 1.402, z);
-    scene.add(inner);
-  }
+  // ゾーンの土台は置かず、カードをテーブルに直接配置する。
 
   // Main battle zones
   zone(0, -1.45, 8.45, 1.65);
@@ -361,6 +345,17 @@ try {
     scene.add(group);
     return group;
   }
+
+  // 相手側の攻撃対象エリア（見た目とタップ判定を兼ねる）。
+  const opponentTargetMeshes = [];
+  const opponentShieldMeshes = [];
+  const targetMaterial = new THREE.MeshStandardMaterial({ color: 0x9d3027, transparent: true, opacity: 0.16, side: THREE.DoubleSide });
+  const opponentTargetArea = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 1.45), targetMaterial);
+  opponentTargetArea.rotation.x = -Math.PI / 2;
+  opponentTargetArea.position.set(0, 1.445, -1.45);
+  opponentTargetArea.userData.targetType = "player";
+  scene.add(opponentTargetArea);
+  opponentTargetMeshes.push(opponentTargetArea);
 
   // Opponent resource row: graveyard, deck and shields
   card(-3.45, -3.35, Math.PI, 0x477448, false); // Opponent graveyard
@@ -718,8 +713,9 @@ try {
 
   // Horizontally scrollable hand
   let handScrollOffset = 0;
-  const handCardSpacing = 1.02;
-  const handViewportWidth = 3.25;
+  let handCollapsed = false;
+  const handCardSpacing = 0.38;
+  const handViewportWidth = 3.45;
 
   function arrangeHand() {
     const remaining = handCards.filter(
@@ -736,12 +732,26 @@ try {
 
       card.userData.baseX = offset * handCardSpacing - handScrollOffset;
       card.userData.baseY = 3.35;
-      card.userData.baseZ = 6.35;
-      card.rotation.z = offset * -0.035;
+      card.userData.baseZ = handCollapsed ? 8.15 : 6.35;
+      card.rotation.z = offset * -0.018;
     });
   }
 
   arrangeHand();
+
+  function setHandCollapsed(collapsed) {
+    handCollapsed = collapsed;
+    arrangeHand();
+    for (const card of handCards) {
+      if (!card.userData.placed && !card.userData.charged) {
+        card.userData.selected = false;
+      }
+    }
+    if (handCollapsed && selectedCard && !selectedCard.userData.placed) {
+      selectedCard.userData.selected = false;
+      selectedCard = null;
+    }
+  }
 
   function syncHandFromEngine() {
     const known = new Set(handCards.map(card => card.userData.cardData.instanceId));
@@ -856,33 +866,41 @@ try {
     updateDuelStatus();
   }
 
-  // Attack with a creature already on the battlefield.
-  function attackSelectedCard() {
-    if (!selectedCard || !selectedCard.userData.placed) {
-      alert("バトルゾーンにいる自分のクリーチャーを選んでください。");
+  // 攻撃対象は画面上のカード／相手エリアをタップして選ぶ。
+  let attackMode = "idle";
+  let attackSource = null;
+  let attackTarget = null;
+  let selectedShieldIndices = [];
+
+  function finishAttack(result) {
+    if (!result.ok) {
+      alert(result.message);
+      attackMode = "idle";
+      attackSource = null;
+      attackTarget = null;
+      selectedShieldIndices = [];
       return;
     }
-    const targetChoice = window.prompt("攻撃先を入力してください。\\n0：相手プレイヤー\\n1以降：相手クリーチャーの番号");
-    if (targetChoice === null) return;
-    let result;
-    if (targetChoice.trim() === "0") {
-      result = duel.attack(selectedCard.userData.cardData.instanceId, "player");
-    } else {
-      const targetIndex = Number(targetChoice) - 1;
-      const cpuField = duel.state.players[1].field;
-      if (!Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex >= cpuField.length) {
-        alert("有効な攻撃先を入力してください。");
-        return;
-      }
-      result = duel.attack(selectedCard.userData.cardData.instanceId, "creature", cpuField[targetIndex].instanceId);
+    if (attackSource) attackSource.userData.selected = false;
+    attackMode = "idle";
+    attackSource = null;
+    attackTarget = null;
+    selectedShieldIndices = [];
+    selectedCard = null;
+    updateDuelStatus();
+    syncHandFromEngine();
+    alert(duel.state.log[0]);
+  }
+
+  function attackSelectedCard() {
+    if (!selectedCard || !selectedCard.userData.placed) {
+      alert("自分のバトルゾーンにいるクリーチャーをタップしてから「攻撃」を押してください。");
+      return;
     }
-    if (!result.ok) alert(result.message);
-    else {
-      selectedCard.userData.selected = false;
-      selectedCard = null;
-      updateDuelStatus();
-      alert(duel.state.log[0]);
-    }
+    attackSource = selectedCard;
+    attackSource.userData.selected = true;
+    attackMode = "choose-target";
+    alert("攻撃先をタップしてください。相手プレイヤー側のシールド列をタップすると、シールド選択に進みます。");
   }
 
   // Action buttons
@@ -969,9 +987,6 @@ try {
   const viewButton = createUtilityButton("真上から見る", "#315d91", () => {
     overheadView = !overheadView;
     viewButton.textContent = overheadView ? "通常視点に戻す" : "真上から見る";
-    cameraPointers.clear();
-    cameraLastPoint = null;
-    pinchStartDistance = null;
     updateCamera();
   });
 
@@ -1089,70 +1104,6 @@ try {
   renderer.domElement.addEventListener("pointercancel", event => {
     handPointers.delete(event.pointerId);
   });
-
-  // Camera movement
-  renderer.domElement.addEventListener("pointermove", event => {
-    if (overheadView || !cameraPointers.has(event.pointerId)) return;
-
-    cameraPointers.set(event.pointerId, {
-      x: event.clientX,
-      y: event.clientY
-    });
-
-    if (cameraPointers.size >= 2) {
-      const points = [...cameraPointers.values()];
-
-      const distance = Math.hypot(
-        points[0].x - points[1].x,
-        points[0].y - points[1].y
-      );
-
-      if (pinchStartDistance !== null && distance > 0) {
-        camera.fov = THREE.MathUtils.clamp(
-          camera.fov * (pinchStartDistance / distance),
-          35,
-          72
-        );
-
-        camera.updateProjectionMatrix();
-      }
-
-      pinchStartDistance = distance;
-
-    } else {
-      const point = cameraPointers.get(event.pointerId);
-
-      if (cameraLastPoint) {
-        cameraYaw -= (point.x - cameraLastPoint.x) * 0.006;
-        cameraPitch -= (point.y - cameraLastPoint.y) * 0.004;
-
-        updateCamera();
-      }
-
-      cameraLastPoint = { ...point };
-    }
-
-    event.preventDefault();
-  });
-
-  function finishCameraGesture(event) {
-    cameraPointers.delete(event.pointerId);
-
-    if (cameraPointers.size < 2) {
-      pinchStartDistance = null;
-    }
-
-    cameraLastPoint = cameraPointers.size === 1
-      ? { ...[...cameraPointers.values()][0] }
-      : null;
-
-    if (renderer.domElement.hasPointerCapture(event.pointerId)) {
-      renderer.domElement.releasePointerCapture(event.pointerId);
-    }
-  }
-
-  renderer.domElement.addEventListener("pointerup", finishCameraGesture);
-  renderer.domElement.addEventListener("pointercancel", finishCameraGesture);
 
   // Ceiling light
   const ceiling = new THREE.Mesh(
