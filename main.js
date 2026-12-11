@@ -714,30 +714,79 @@ try {
 
   handCardData.forEach((data, i) => createHandCard(data, i));
 
-  // Horizontally scrollable hand
+  // Horizontally scrollable and reorderable hand
   let handScrollOffset = 0;
   let handCollapsed = false;
-  const handCardSpacing = 0.38;
+  const handCardSpacing = 0.55;
   const handViewportWidth = 3.45;
+  let handOrder = handCards.map(card => card.userData.cardData.instanceId);
 
   function arrangeHand() {
-    const remaining = handCards.filter(
-      card => !card.userData.placed && !card.userData.charged
-    );
+    const remaining = handCards
+      .filter(card => !card.userData.placed && !card.userData.charged)
+      .sort((a, b) =>
+        handOrder.indexOf(a.userData.cardData.instanceId) -
+        handOrder.indexOf(b.userData.cardData.instanceId)
+      );
 
     const center = (remaining.length - 1) / 2;
-    const contentWidth = Math.max(0, (remaining.length - 1) * handCardSpacing);
-    const maxScroll = Math.max(0, (contentWidth - handViewportWidth) / 2);
+    // Allow either end card to be brought all the way to the center.
+    const maxScroll = Math.max(0, center * handCardSpacing);
     handScrollOffset = THREE.MathUtils.clamp(handScrollOffset, -maxScroll, maxScroll);
 
     remaining.forEach((card, i) => {
       const offset = i - center;
-
       card.userData.baseX = offset * handCardSpacing - handScrollOffset;
       card.userData.baseY = 3.35;
       card.userData.baseZ = handCollapsed ? 8.15 : 6.35;
       card.rotation.z = offset * -0.018;
+      card.userData.handIndex = i;
     });
+  }
+
+  function centerHandCard(card) {
+    if (!card || card.userData.placed || card.userData.charged) return;
+    const remaining = handCards
+      .filter(item => !item.userData.placed && !item.userData.charged)
+      .sort((a, b) =>
+        handOrder.indexOf(a.userData.cardData.instanceId) -
+        handOrder.indexOf(b.userData.cardData.instanceId)
+      );
+    const index = remaining.indexOf(card);
+    if (index < 0) return;
+    handScrollOffset = (index - (remaining.length - 1) / 2) * handCardSpacing;
+    arrangeHand();
+  }
+
+  function reorderHandCard(card, clientX) {
+    if (!card || card.userData.placed || card.userData.charged) return;
+    const remaining = handCards
+      .filter(item => !item.userData.placed && !item.userData.charged)
+      .sort((a, b) =>
+        handOrder.indexOf(a.userData.cardData.instanceId) -
+        handOrder.indexOf(b.userData.cardData.instanceId)
+      );
+    const from = remaining.indexOf(card);
+    if (from < 0 || remaining.length < 2) return;
+
+    const rect = renderer.domElement.getBoundingClientRect();
+    const normalizedX = (clientX - rect.left) / rect.width;
+    const targetX = (normalizedX - 0.5) * handViewportWidth;
+    const target = THREE.MathUtils.clamp(
+      Math.round((targetX + handScrollOffset) / handCardSpacing +
+        (remaining.length - 1) / 2),
+      0,
+      remaining.length - 1
+    );
+    if (target === from) return;
+
+    remaining.splice(from, 1);
+    remaining.splice(target, 0, card);
+    handOrder = remaining.map(item => item.userData.cardData.instanceId)
+      .concat(handOrder.filter(id =>
+        !remaining.some(item => item.userData.cardData.instanceId === id)
+      ));
+    arrangeHand();
   }
 
   arrangeHand();
@@ -1109,15 +1158,19 @@ try {
       const available = handCards.filter(
         card => !card.userData.placed && !card.userData.charged
       );
-      const contentWidth = Math.max(0, (available.length - 1) * handCardSpacing);
-      const maxScroll = Math.max(0, (contentWidth - handViewportWidth) / 2);
-      const rect = renderer.domElement.getBoundingClientRect();
-      handScrollOffset = THREE.MathUtils.clamp(
-        handScrollOffset - deltaX * (7.0 / rect.width),
-        -maxScroll,
-        maxScroll
-      );
-      arrangeHand();
+      if (handPointer.card) {
+        // Dragging a card changes its order; dragging empty space scrolls the hand.
+        reorderHandCard(handPointer.card, event.clientX);
+      } else {
+        const maxScroll = Math.max(0, (available.length - 1) / 2 * handCardSpacing);
+        const rect = renderer.domElement.getBoundingClientRect();
+        handScrollOffset = THREE.MathUtils.clamp(
+          handScrollOffset - deltaX * (7.0 / rect.width),
+          -maxScroll,
+          maxScroll
+        );
+        arrangeHand();
+      }
     }
 
     handPointer.lastX = event.clientX;
@@ -1129,6 +1182,7 @@ try {
     if (!handPointer) return;
 
     if (!handPointer.dragging && handPointer.card) {
+      centerHandCard(handPointer.card);
       selectCard(handPointer.card);
     }
 
