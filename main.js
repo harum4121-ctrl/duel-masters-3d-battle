@@ -754,6 +754,7 @@ try {
       selectedCard.userData.selected = false;
       selectedCard = null;
     }
+    updateActionButtons();
   }
 
   function syncHandFromEngine() {
@@ -796,6 +797,7 @@ try {
     if (selectedCard === card) {
       selectedCard.userData.selected = false;
       selectedCard = null;
+      updateActionButtons();
       return;
     }
 
@@ -805,6 +807,7 @@ try {
 
     selectedCard = card;
     selectedCard.userData.selected = true;
+    updateActionButtons();
   }
 
   // Use card: Battle Zone
@@ -836,6 +839,7 @@ try {
 
     selectedCard = null;
     arrangeHand();
+    updateActionButtons();
     updateDuelStatus();
   }
 
@@ -866,6 +870,7 @@ try {
 
     selectedCard = null;
     arrangeHand();
+    updateActionButtons();
     updateDuelStatus();
   }
 
@@ -882,6 +887,7 @@ try {
       attackSource = null;
       attackTarget = null;
       selectedShieldIndices = [];
+      updateActionButtons();
       return;
     }
     if (attackSource) attackSource.userData.selected = false;
@@ -890,6 +896,7 @@ try {
     attackTarget = null;
     selectedShieldIndices = [];
     selectedCard = null;
+    updateActionButtons();
     updateDuelStatus();
     syncHandFromEngine();
     alert(duel.state.log[0]);
@@ -906,63 +913,103 @@ try {
     alert("攻撃先をタップしてください。相手プレイヤー側のシールド列をタップすると、シールド選択に進みます。");
   }
 
-  // Action buttons
-  const buttonContainer = document.createElement("div");
-
-  buttonContainer.style.cssText = `
+  // Action buttons: always-visible bottom taskbar + contextual card actions
+  const bottomTaskbar = document.createElement("div");
+  bottomTaskbar.style.cssText = `
     position: absolute;
-    bottom: 18px;
-    left: 50%;
-    transform: translateX(-50%);
+    left: 0;
+    right: 0;
+    bottom: 0;
+    min-height: calc(66px + env(safe-area-inset-bottom, 0px));
+    padding: 8px 14px calc(8px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
     display: flex;
-    gap: 12px;
+    align-items: center;
+    justify-content: center;
+    background: rgba(25,20,17,.92);
+    border-top: 1px solid rgba(255,255,255,.22);
     z-index: 10;
     pointer-events: auto;
   `;
 
-  function createButton(label, color, action) {
+  const buttonContainer = document.createElement("div");
+  buttonContainer.style.cssText = `
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+    display: none;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 9px;
+    width: min(96%, 520px);
+    z-index: 11;
+    pointer-events: auto;
+  `;
+
+  function createButton(label, color, action, parent = buttonContainer) {
     const button = document.createElement("button");
-
     button.textContent = label;
-
     button.style.cssText = `
-      padding: 13px 25px;
+      padding: 11px 17px;
       border: 2px solid rgba(255,255,255,0.5);
       border-radius: 10px;
       background: ${color};
       color: white;
-      font-size: 16px;
+      font-size: 15px;
       font-weight: bold;
       cursor: pointer;
       box-shadow: 0 3px 8px rgba(0,0,0,0.35);
       touch-action: manipulation;
     `;
-
-    button.addEventListener("pointerdown", event => {
-      event.stopPropagation();
-    });
-
+    button.addEventListener("pointerdown", event => event.stopPropagation());
     button.addEventListener("click", event => {
       event.stopPropagation();
       action();
     });
-
-    buttonContainer.appendChild(button);
+    parent.appendChild(button);
     return button;
   }
 
   const deckCount = document.createElement("div");
   deckCount.style.cssText = "position:absolute;top:calc(54px + env(safe-area-inset-top, 0px));left:50%;transform:translateX(-50%);z-index:10;padding:7px 10px;max-width:94%;border-radius:8px;background:rgba(25,20,17,.86);color:white;font-size:10px;font-weight:bold;text-align:center;pointer-events:none;";
   root.appendChild(deckCount);
+
   createButton("ターン終了", "#477448", () => {
     duel.endPlayerTurn();
     syncHandFromEngine();
-  });
-  createButton("攻撃", "#8a3d87", attackSelectedCard);
-  createButton("召喚", "#a33c32", useSelectedCard);
-  createButton("マナチャージ", "#315d91", chargeSelectedCard);
-  updateDuelStatus();
+  }, bottomTaskbar);
 
+  const attackButton = createButton("攻撃", "#8a3d87", attackSelectedCard);
+  const summonButton = createButton("召喚", "#a33c32", useSelectedCard);
+  const chargeButton = createButton("マナチャージ", "#315d91", chargeSelectedCard);
+
+  function updateActionButtons() {
+    buttonContainer.replaceChildren();
+    if (!selectedCard || attackMode !== "idle") {
+      buttonContainer.style.display = "none";
+      return;
+    }
+
+    if (selectedCard.userData.placed) {
+      buttonContainer.appendChild(attackButton);
+      buttonContainer.style.display = "flex";
+      return;
+    }
+
+    if (!selectedCard.userData.charged) {
+      const data = selectedCard.userData.cardData;
+      if (!String(data.type || "").includes("呪文")) {
+        buttonContainer.appendChild(summonButton);
+      }
+      buttonContainer.appendChild(chargeButton);
+    }
+
+    buttonContainer.style.display = buttonContainer.childElementCount ? "flex" : "none";
+  }
+
+  updateDuelStatus();
+  root.appendChild(bottomTaskbar);
   root.appendChild(buttonContainer);
 
   // View and leave controls
