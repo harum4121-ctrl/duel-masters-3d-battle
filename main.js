@@ -138,7 +138,7 @@ try {
     80
   );
 
-  camera.position.set(0, 4.7, 8.8);
+  camera.position.set(0, 4.7, 10.6);
 
   const seatPosition = camera.position.clone();
   const initialDirection = new THREE.Vector3(0, 1.0, -0.4)
