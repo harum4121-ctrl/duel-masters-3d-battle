@@ -1139,12 +1139,27 @@ try {
   }, bottomTaskbar);
 
   const attackButton = createButton("攻撃", "#8a3d87", attackSelectedCard);
+  const cancelAttackButton = createButton("攻撃をキャンセル", "#666666", () => {
+    if (attackSource) attackSource.userData.selected = false;
+    attackMode = "idle";
+    attackSource = null;
+    attackTarget = null;
+    selectedShieldIndices = [];
+    // 攻撃を始めたクリーチャーの選択は維持し、通常操作へ戻す。
+    selectedCard = null;
+    updateActionButtons();
+  });
   const summonButton = createButton("召喚", "#a33c32", useSelectedCard);
   const chargeButton = createButton("マナチャージ", "#315d91", chargeSelectedCard);
 
   function updateActionButtons() {
     buttonContainer.replaceChildren();
-    if (!selectedCard || attackMode !== "idle") {
+    if (attackMode !== "idle") {
+      buttonContainer.appendChild(cancelAttackButton);
+      buttonContainer.style.display = "flex";
+      return;
+    }
+    if (!selectedCard) {
       buttonContainer.style.display = "none";
       return;
     }
