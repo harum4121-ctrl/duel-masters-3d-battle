@@ -67,6 +67,29 @@ export function createDuelGame(cardDatabase) {
     note(card.name + "をマナに置きました。");
     return { ok:true };
   }
+  function sendToGraveyard(player, card) {
+    if (!card) return;
+    const stack = [...(card.evolutionSources || []), card];
+    for (const item of stack) {
+      item.tapped = false;
+      item.attacked = false;
+      item.summoningSick = false;
+      delete item.evolutionSources;
+      if (!player.graveyard.some(existing => existing.instanceId === item.instanceId)) {
+        player.graveyard.push(item);
+      }
+    }
+  }
+  function findEvolutionSource(player, card) {
+    const keywords = card.keywords || {};
+    if (!keywords.evolution) return null;
+    return player.field.find(source => {
+      const colorMatches = !keywords.evolutionColor || source.color === keywords.evolutionColor;
+      const raceMatches = !keywords.evolutionRace ||
+        String(source.race || "").includes(keywords.evolutionRace);
+      return colorMatches && raceMatches;
+    }) || null;
+  }
   function summon(instanceId) {
     if (state.winner !== null || state.activePlayer !== 0 || state.phase !== "main") return { ok:false, message:"あなたのメインフェイズではありません。" };
     const p = current();
@@ -74,15 +97,29 @@ export function createDuelGame(cardDatabase) {
     if (index < 0) return { ok:false, message:"手札にカードがありません。" };
     const card = p.hand[index];
     if (card.type !== "クリーチャー" && card.type !== "進化クリーチャー") return { ok:false, message:"このカードは呪文です。今はマナチャージに使えます。" };
+    const source = findEvolutionSource(p, card);
+    const keywords = card.keywords || {};
+    if (keywords.evolution && !source) {
+      return { ok:false, message:"進化元になる条件を満たしたクリーチャーがバトルゾーンにいません。" };
+    }
+    const freeByGZero = !!(keywords.gZeroBolshackDragon &&
+      p.field.some(c => c.id === "bolshack-dragon"));
     const ready = p.mana.filter(c => !c.tapped);
-    if (ready.length < card.cost) return { ok:false, message:"マナが足りません。（必要：" + card.cost + "）" };
+    const costToPay = freeByGZero ? 0 : card.cost;
+    if (ready.length < costToPay) return { ok:false, message:"マナが足りません。（必要：" + costToPay + "）" };
     let paid = 0;
-    for (const mana of p.mana) if (!mana.tapped && paid < card.cost) { mana.tapped = true; paid++; }
+    for (const mana of p.mana) if (!mana.tapped && paid < costToPay) { mana.tapped = true; paid++; }
     p.hand.splice(index, 1);
-    card.summoningSick = !(card.keywords && card.keywords.speedAttacker) && card.type !== "進化クリーチャー";
+    if (source) {
+      p.field = p.field.filter(c => c.instanceId !== source.instanceId);
+      card.evolutionSources = [...(source.evolutionSources || []), source];
+      note(source.name + "の上に" + card.name + "を進化させました。");
+    } else {
+      note(card.name + "を召喚しました。");
+    }
+    card.summoningSick = false;
     p.field.push(card);
-    note(card.name + "を召喚しました。");
-    return { ok:true };
+    return { ok:true, evolved:!!source };
   }
   function breakShields(player, attacker, selectedIndices = null) {
     const count = attacker.keywords && attacker.keywords.tBreaker ? 3 : attacker.keywords && attacker.keywords.wBreaker ? 2 : 1;
@@ -111,11 +148,11 @@ export function createDuelGame(cardDatabase) {
       note(attacker.name + "が" + defender.name + "に攻撃！パワーを比較します。");
       if (aPower >= dPower) {
         state.players[1].field = state.players[1].field.filter(c => c.instanceId !== defender.instanceId);
-        state.players[1].graveyard.push(defender);
+        sendToGraveyard(state.players[1], defender);
       }
       if (dPower >= aPower) {
         state.players[0].field = state.players[0].field.filter(c => c.instanceId !== attacker.instanceId);
-        state.players[0].graveyard.push(attacker);
+        sendToGraveyard(state.players[0], attacker);
       }
       if (aPower === dPower) note("相打ちになりました。");
       return { ok:true };
@@ -126,8 +163,8 @@ export function createDuelGame(cardDatabase) {
       blocker.tapped = true;
       note("CPUの" + blocker.name + "がブロック！");
       const aPower = attacker.power || 0, bPower = blocker.power || 0;
-      if (aPower >= bPower) { defender.field = defender.field.filter(c => c !== blocker); defender.graveyard.push(blocker); }
-      if (bPower >= aPower) { state.players[0].field = state.players[0].field.filter(c => c !== attacker); state.players[0].graveyard.push(attacker); }
+      if (aPower >= bPower) { defender.field = defender.field.filter(c => c !== blocker); sendToGraveyard(defender, blocker); }
+      if (bPower >= aPower) { state.players[0].field = state.players[0].field.filter(c => c !== attacker); sendToGraveyard(state.players[0], attacker); }
       return { ok:true, blocked:true };
     }
     if (defender.shields.length) {
@@ -166,19 +203,34 @@ export function createDuelGame(cardDatabase) {
   function cpuSummonOne() {
     if (state.winner !== null || state.activePlayer !== 1 || state.phase !== "main") return false;
     const p = current();
-    const ready = p.mana.filter(c => !c.tapped).length;
-    const index = p.hand.findIndex(c =>
-      (c.type === "クリーチャー" || c.type === "進化クリーチャー") && c.cost <= ready
-    );
+    const index = p.hand.findIndex(c => {
+      if (c.type !== "クリーチャー" && c.type !== "進化クリーチャー") return false;
+      const source = findEvolutionSource(p, c);
+      const freeByGZero = !!(c.keywords && c.keywords.gZeroBolshackDragon &&
+        p.field.some(fieldCard => fieldCard.id === "bolshack-dragon"));
+      const cost = freeByGZero ? 0 : c.cost;
+      return (!c.keywords?.evolution || !!source) &&
+        p.mana.filter(m => !m.tapped).length >= cost;
+    });
     if (index < 0) return false;
     const card = p.hand.splice(index, 1)[0];
+    const source = findEvolutionSource(p, card);
+    const freeByGZero = !!(card.keywords && card.keywords.gZeroBolshackDragon &&
+      p.field.some(fieldCard => fieldCard.id === "bolshack-dragon"));
+    const cost = freeByGZero ? 0 : card.cost;
     let paid = 0;
     for (const mana of p.mana) {
-      if (!mana.tapped && paid < card.cost) { mana.tapped = true; paid++; }
+      if (!mana.tapped && paid < cost) { mana.tapped = true; paid++; }
     }
-    card.summoningSick = !(card.keywords && card.keywords.speedAttacker) && card.type !== "進化クリーチャー";
+    if (source) {
+      p.field = p.field.filter(c => c.instanceId !== source.instanceId);
+      card.evolutionSources = [...(source.evolutionSources || []), source];
+      note("CPUが" + source.name + "の上に" + card.name + "を進化させました。");
+    } else {
+      note("CPUが" + card.name + "を召喚しました。");
+    }
+    card.summoningSick = false;
     p.field.push(card);
-    note("CPUが" + card.name + "を召喚しました。");
     return true;
   }
   function beginCpuBattle() {
@@ -198,8 +250,8 @@ export function createDuelGame(cardDatabase) {
       blocker.tapped = true;
       note("あなたの" + blocker.name + "がCPUの攻撃をブロック！");
       const ap = attacker.power || 0, bp = blocker.power || 0;
-      if (ap >= bp) { state.players[1].field = state.players[1].field.filter(c => c !== attacker); state.players[1].graveyard.push(attacker); }
-      if (bp >= ap) { state.players[0].field = state.players[0].field.filter(c => c !== blocker); state.players[0].graveyard.push(blocker); }
+      if (ap >= bp) { state.players[1].field = state.players[1].field.filter(c => c !== attacker); sendToGraveyard(state.players[1], attacker); }
+      if (bp >= ap) { state.players[0].field = state.players[0].field.filter(c => c !== blocker); sendToGraveyard(state.players[0], blocker); }
     } else if (state.players[0].shields.length) {
       breakShields(state.players[0], attacker);
     } else {
