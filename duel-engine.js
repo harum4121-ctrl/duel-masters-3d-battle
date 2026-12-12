@@ -134,9 +134,28 @@ export function createDuelGame(cardDatabase) {
     indices.sort((a, b) => b - a);
     const brokenCards = [];
     for (const index of indices) brokenCards.unshift(player.shields.splice(index, 1)[0]);
-    player.hand.push(...brokenCards);
     note(attacker.name + "がシールドを" + brokenCards.length + "枚ブレイク！");
-    return brokenCards.length;
+    return brokenCards;
+  }
+  function resolveShieldCard(playerIndex, card, useTrigger = false) {
+    const player = state.players[playerIndex];
+    if (!player || !card) return { ok:false, message:"公開カードが見つかりません。" };
+    const canTrigger = !!(card.keywords && card.keywords.sTrigger);
+    if (useTrigger && canTrigger) {
+      if (String(card.type || "").includes("クリーチャー")) {
+        card.summoningSick = false;
+        card.attacked = false;
+        player.field.push(card);
+        note(player.name + "がS・トリガーで" + card.name + "を召喚しました。");
+      } else {
+        player.graveyard.push(card);
+        note(player.name + "がS・トリガーで" + card.name + "を唱えました。");
+      }
+      return { ok:true, usedTrigger:true };
+    }
+    player.hand.push(card);
+    note(player.name + "が公開した" + card.name + "を手札に加えました。");
+    return { ok:true, usedTrigger:false };
   }
   function attack(attackerInstanceId, target = "player", targetInstanceId = null, selectedShieldIndices = null) {
     if (state.winner !== null || state.activePlayer !== 0 || state.phase !== "battle") return { ok:false, message:"攻撃ステップではありません。" };
@@ -178,7 +197,8 @@ export function createDuelGame(cardDatabase) {
         attacker.attacked = false;
         return { ok:false, message:"ブレイクするシールドを必要な枚数選んでください。" };
       }
-      breakShields(defender, attacker, selectedShieldIndices);
+      const brokenCards = breakShields(defender, attacker, selectedShieldIndices);
+      return { ok:true, brokenCards, shieldOwnerIndex:1 };
     } else { state.winner = 0; note("ダイレクトアタック！あなたの勝利！"); }
     return { ok:true };
   }
@@ -278,7 +298,8 @@ export function createDuelGame(cardDatabase) {
     if (chosenBlocker) {
       resolveBlock(attacker, chosenBlocker, p, defender);
     } else if (defender.shields.length) {
-      breakShields(defender, attacker);
+      const brokenCards = breakShields(defender, attacker);
+      return { ok:true, brokenCards, shieldOwnerIndex:0 };
     } else {
       state.winner = 1;
       note("CPUのダイレクトアタック！CPUの勝利！");
@@ -298,5 +319,5 @@ export function createDuelGame(cardDatabase) {
     while (cpuAttackOne() && state.winner === null) {}
     finishCpuTurn();
   }
-  return { state, charge, summon, getEvolutionCandidates, attack, advanceToBattle, endPlayerTurn, beginCpuTurn, cpuCharge, cpuSummonOne, beginCpuBattle, cpuAttackOne, finishCpuTurn, draw };
+  return { state, charge, summon, getEvolutionCandidates, attack, advanceToBattle, endPlayerTurn, beginCpuTurn, cpuCharge, cpuSummonOne, beginCpuBattle, cpuAttackOne, finishCpuTurn, resolveShieldCard, draw };
 }
