@@ -34,6 +34,10 @@ export function createDuelGame(cardDatabase) {
   function startTurn(index, shouldDraw) {
     const p = state.players[index];
     p.mana.forEach(card => card.tapped = false);
+    p.field.forEach(card => {
+      card.tapped = false;
+      card.attacked = false;
+    });
     p.manaCharged = false;
     state.activePlayer = index;
     state.phase = "start";
@@ -162,11 +166,21 @@ export function createDuelGame(cardDatabase) {
     const attacker = state.players[0].field.find(c => c.instanceId === attackerInstanceId);
     if (!attacker) return { ok:false, message:"攻撃するクリーチャーを選んでください。" };
     if (attacker.summoningSick) return { ok:false, message:"召喚したターンは攻撃できません。" };
-    if (attacker.attacked) return { ok:false, message:"このクリーチャーは既に攻撃しています。" };
+    if (attacker.tapped || attacker.attacked) return { ok:false, message:"このクリーチャーはタップされているか、既に攻撃しています。" };
+    attacker.tapped = true;
     attacker.attacked = true;
     if (target === "creature") {
       const defender = state.players[1].field.find(c => c.instanceId === targetInstanceId);
-      if (!defender) { attacker.attacked = false; return { ok:false, message:"攻撃対象のクリーチャーが見つかりません。" }; }
+      if (!defender) {
+        attacker.tapped = false;
+        attacker.attacked = false;
+        return { ok:false, message:"攻撃対象のクリーチャーが見つかりません。" };
+      }
+      if (!defender.tapped) {
+        attacker.tapped = false;
+        attacker.attacked = false;
+        return { ok:false, message:"アンタップされているクリーチャーは攻撃できません。タップされているクリーチャーを選んでください。" };
+      }
       const aPower = attacker.power || 0;
       const dPower = defender.power || 0;
       note(attacker.name + "が" + defender.name + "に攻撃！パワーを比較します。");
@@ -291,6 +305,8 @@ export function createDuelGame(cardDatabase) {
     if (blockDecision === "ask" && blockers.length) {
       return { needsBlockChoice: true, attacker, blockers };
     }
+    if (attacker.tapped || attacker.attacked) return false;
+    attacker.tapped = true;
     attacker.attacked = true;
     const chosenBlocker = blockDecision === "none"
       ? null
