@@ -815,7 +815,7 @@ try {
       const z = -1.85 - row * 0.85;
       (data.evolutionSources || []).forEach((source, stackIndex) => {
         createBoardCard(source, x + 0.12, z - 0.12 - stackIndex * 0.06, {
-          opponent: true, zone: "opponent-field"
+          opponent: true, zone: "opponent-evolution-source"
         });
       });
       createBoardCard(data, x, z, {
