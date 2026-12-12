@@ -1431,6 +1431,34 @@ try {
     overlay.appendChild(panel);
     root.appendChild(overlay);
   });
+  const showBlockChoice = (attacker, blockers) => new Promise(resolve => {
+    const overlay = document.createElement("div");
+    overlay.style.cssText = "position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);padding:20px;box-sizing:border-box;";
+    const panel = document.createElement("div");
+    panel.style.cssText = "width:min(420px,100%);background:#f4ead7;color:#2b2118;border:3px solid #80512f;border-radius:14px;padding:20px;box-shadow:0 8px 30px #0008;font-family:sans-serif;text-align:center;";
+    const heading = document.createElement("div");
+    heading.textContent = "CPUの「" + attacker.name + "」が攻撃！";
+    heading.style.cssText = "font-size:18px;font-weight:bold;margin-bottom:8px;";
+    const detail = document.createElement("div");
+    detail.textContent = "ブロックしますか？ 使用するブロッカーを選んでください。";
+    detail.style.cssText = "font-size:14px;margin-bottom:16px;";
+    panel.append(heading, detail);
+    const finish = value => { overlay.remove(); resolve(value); };
+    blockers.forEach(card => {
+      const button = document.createElement("button");
+      button.textContent = "このクリーチャーでブロック：" + card.name + "（" + (card.power || 0) + "）";
+      button.style.cssText = "display:block;width:100%;margin:8px 0;padding:13px 10px;border:0;border-radius:8px;background:#477448;color:white;font-size:15px;font-weight:bold;";
+      button.addEventListener("click", () => finish(card.instanceId));
+      panel.appendChild(button);
+    });
+    const decline = document.createElement("button");
+    decline.textContent = "ブロックしない";
+    decline.style.cssText = "display:block;width:100%;margin-top:12px;padding:13px 10px;border:0;border-radius:8px;background:#555;color:white;font-size:15px;font-weight:bold;";
+    decline.addEventListener("click", () => finish("none"));
+    panel.appendChild(decline);
+    overlay.appendChild(panel);
+    root.appendChild(overlay);
+  });
   phaseButton = createButton("攻撃ステップへ", "#8a6334", () => {
     const result = duel.advanceToBattle();
     if (!result.ok) { alert(result.message); return; }
