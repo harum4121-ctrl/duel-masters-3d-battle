@@ -1153,9 +1153,43 @@ try {
   deckCount.style.cssText = "position:absolute;top:calc(54px + env(safe-area-inset-top, 0px));left:50%;transform:translateX(-50%);z-index:10;padding:7px 10px;max-width:94%;border-radius:8px;background:rgba(25,20,17,.86);color:white;font-size:10px;font-weight:bold;text-align:center;pointer-events:none;";
   root.appendChild(deckCount);
 
-  createButton("ターン終了", "#477448", () => {
-    duel.endPlayerTurn();
-    syncHandFromEngine();
+  let cpuTurnRunning = false;
+  const waitForCpuAction = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const endTurnButton = createButton("ターン終了", "#477448", async () => {
+    if (cpuTurnRunning || duel.state.winner !== null || duel.state.activePlayer !== 0) return;
+    cpuTurnRunning = true;
+    endTurnButton.disabled = true;
+    endTurnButton.textContent = "相手のターン中…";
+    try {
+      duel.beginCpuTurn();
+      syncHandFromEngine();
+      await waitForCpuAction(700);
+
+      if (duel.state.winner === null) {
+        if (duel.cpuCharge()) syncHandFromEngine();
+        await waitForCpuAction(650);
+      }
+
+      while (duel.state.winner === null && duel.cpuSummonOne()) {
+        syncHandFromEngine();
+        await waitForCpuAction(750);
+      }
+
+      while (duel.state.winner === null && duel.cpuAttackOne()) {
+        syncHandFromEngine();
+        await waitForCpuAction(950);
+      }
+
+      if (duel.state.winner === null) {
+        await waitForCpuAction(500);
+        duel.finishCpuTurn();
+      }
+      syncHandFromEngine();
+    } finally {
+      cpuTurnRunning = false;
+      endTurnButton.disabled = duel.state.winner !== null;
+      endTurnButton.textContent = "ターン終了";
+    }
   }, bottomTaskbar);
 
   const attackButton = createButton("攻撃", "#8a3d87", attackSelectedCard);
