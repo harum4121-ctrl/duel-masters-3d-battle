@@ -1210,6 +1210,10 @@ try {
   }, bottomTaskbar);
 
   const attackButton = createButton("攻撃", "#8a3d87", attackSelectedCard);
+  const directAttackButton = createButton("ダイレクトアタック｜ここをタップ", "#b52f2f", () => {
+    if (!attackSource || duel.state.players[1].shields.length !== 0) return;
+    finishAttack(duel.attack(attackSource.userData.cardData.instanceId, "player"));
+  });
   const cancelAttackButton = createButton("攻撃をキャンセル", "#666666", () => {
     if (attackSource) attackSource.userData.selected = false;
     attackMode = "idle";
@@ -1226,6 +1230,9 @@ try {
   function updateActionButtons() {
     buttonContainer.replaceChildren();
     if (attackMode !== "idle") {
+      if (attackMode === "choose-target" && duel.state.players[1].shields.length === 0) {
+        buttonContainer.appendChild(directAttackButton);
+      }
       if (attackMode === "choose-shields" && selectedShieldIndices.length) {
         buttonContainer.appendChild(confirmAttackButton);
       }
@@ -1239,8 +1246,10 @@ try {
     }
 
     if (selectedCard.userData.placed) {
-      buttonContainer.appendChild(attackButton);
-      buttonContainer.style.display = "flex";
+      if (duel.state.phase === "battle" && duel.state.activePlayer === 0) {
+        buttonContainer.appendChild(attackButton);
+      }
+      buttonContainer.style.display = buttonContainer.childElementCount ? "flex" : "none";
       return;
     }
 
