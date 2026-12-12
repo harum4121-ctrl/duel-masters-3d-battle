@@ -1433,8 +1433,35 @@ try {
 
       if (duel.state.winner === null) duel.beginCpuBattle();
 
-      while (duel.state.winner === null && duel.cpuAttackOne()) {
+      while (duel.state.winner === null) {
+        const attackResult = duel.cpuAttackOne("ask");
+        if (!attackResult) break;
+
+        if (attackResult.needsBlockChoice) {
+          const choices = attackResult.blockers
+            .map((card, index) => (index + 1) + ": " + card.name + "（パワー" + (card.power || 0) + "）")
+            .join("\n");
+          const answer = window.prompt(
+            "CPUの" + attackResult.attacker.name + "が攻撃！\nブロッカーを選んでください。\n" +
+            choices + "\n番号を入力（0またはキャンセルでブロックしない）",
+            "1"
+          );
+          const choiceIndex = answer === null || answer.trim() === "" ? -1 : Number(answer) - 1;
+          const selectedBlocker = Number.isInteger(choiceIndex) && choiceIndex >= 0
+            ? attackResult.blockers[choiceIndex]
+            : null;
+          const decision = selectedBlocker ? selectedBlocker.instanceId : "none";
+          if (selectedBlocker && !attackResult.blockers.some(card => card.instanceId === selectedBlocker.instanceId)) {
+            duel.cpuAttackOne("none");
+          } else {
+            duel.cpuAttackOne(decision);
+          }
+        } else {
+          duel.cpuAttackOne("auto");
+        }
+
         syncHandFromEngine();
+        updateDuelStatus();
         await waitForCpuAction(950);
       }
 
