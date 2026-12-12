@@ -127,54 +127,73 @@ export function createDuelGame(cardDatabase) {
     } else { state.winner = 0; note("ダイレクトアタック！あなたの勝利！"); }
     return { ok:true };
   }
-  function cpuTurn() {
-    if (state.winner !== null) return;
-    const p = current();
-    if (p.hand.length && !p.manaCharged) {
-      const [card] = p.hand.splice(0, 1);
-      p.mana.push(card); p.manaCharged = true;
-      note("CPUがマナチャージしました。");
-    }
-    let played = true;
-    while (played && state.winner === null) {
-      played = false;
-      const ready = p.mana.filter(c => !c.tapped).length;
-      const index = p.hand.findIndex(c => (c.type === "クリーチャー" || c.type === "進化クリーチャー") && c.cost <= ready);
-      if (index >= 0) {
-        const card = p.hand.splice(index, 1)[0];
-        let paid = 0;
-        for (const mana of p.mana) if (!mana.tapped && paid < card.cost) { mana.tapped = true; paid++; }
-        card.summoningSick = !(card.keywords && card.keywords.speedAttacker) && card.type !== "進化クリーチャー";
-        p.field.push(card); note("CPUが" + card.name + "を召喚しました。"); played = true;
-      }
-    }
-    for (const attacker of [...p.field]) {
-      if (state.winner !== null) break;
-      if (attacker.summoningSick || attacker.attacked) continue;
-      attacker.attacked = true;
-      const blocker = state.players[0].field.find(c => c.keywords && c.keywords.blocker && !c.tapped);
-      if (blocker) {
-        blocker.tapped = true;
-        note("あなたの" + blocker.name + "がCPUの攻撃をブロック！");
-        const ap = attacker.power || 0, bp = blocker.power || 0;
-        if (ap >= bp) { state.players[1].field = state.players[1].field.filter(c => c !== attacker); state.players[1].graveyard.push(attacker); }
-        if (bp >= ap) { state.players[0].field = state.players[0].field.filter(c => c !== blocker); state.players[0].graveyard.push(blocker); }
-      } else if (state.players[0].shields.length) {
-        breakShields(state.players[0], attacker);
-      } else {
-        state.winner = 1; note("CPUのダイレクトアタック！CPUの勝利！");
-      }
-    }
-  }
-  function endPlayerTurn() {
-    if (state.winner !== null || state.activePlayer !== 0) return;
+  function beginCpuTurn() {
+    if (state.winner !== null || state.activePlayer !== 0) return false;
     state.players[0].field.forEach(c => { c.summoningSick = false; c.attacked = false; });
     startTurn(1, true);
-    if (state.winner !== null) return;
-    cpuTurn();
-    if (state.winner !== null) return;
+    return state.winner === null;
+  }
+  function cpuCharge() {
+    if (state.winner !== null || state.activePlayer !== 1) return false;
+    const p = current();
+    if (!p.hand.length || p.manaCharged) return false;
+    const [card] = p.hand.splice(0, 1);
+    p.mana.push(card);
+    p.manaCharged = true;
+    note("CPUがマナチャージしました。");
+    return true;
+  }
+  function cpuSummonOne() {
+    if (state.winner !== null || state.activePlayer !== 1) return false;
+    const p = current();
+    const ready = p.mana.filter(c => !c.tapped).length;
+    const index = p.hand.findIndex(c =>
+      (c.type === "クリーチャー" || c.type === "進化クリーチャー") && c.cost <= ready
+    );
+    if (index < 0) return false;
+    const card = p.hand.splice(index, 1)[0];
+    let paid = 0;
+    for (const mana of p.mana) {
+      if (!mana.tapped && paid < card.cost) { mana.tapped = true; paid++; }
+    }
+    card.summoningSick = !(card.keywords && card.keywords.speedAttacker) && card.type !== "進化クリーチャー";
+    p.field.push(card);
+    note("CPUが" + card.name + "を召喚しました。");
+    return true;
+  }
+  function cpuAttackOne() {
+    if (state.winner !== null || state.activePlayer !== 1) return false;
+    const p = current();
+    const attacker = p.field.find(c => !c.summoningSick && !c.attacked);
+    if (!attacker) return false;
+    attacker.attacked = true;
+    const blocker = state.players[0].field.find(c => c.keywords && c.keywords.blocker && !c.tapped);
+    if (blocker) {
+      blocker.tapped = true;
+      note("あなたの" + blocker.name + "がCPUの攻撃をブロック！");
+      const ap = attacker.power || 0, bp = blocker.power || 0;
+      if (ap >= bp) { state.players[1].field = state.players[1].field.filter(c => c !== attacker); state.players[1].graveyard.push(attacker); }
+      if (bp >= ap) { state.players[0].field = state.players[0].field.filter(c => c !== blocker); state.players[0].graveyard.push(blocker); }
+    } else if (state.players[0].shields.length) {
+      breakShields(state.players[0], attacker);
+    } else {
+      state.winner = 1;
+      note("CPUのダイレクトアタック！CPUの勝利！");
+    }
+    return true;
+  }
+  function finishCpuTurn() {
+    if (state.winner !== null || state.activePlayer !== 1) return false;
     state.players[1].field.forEach(c => { c.summoningSick = false; c.attacked = false; });
     startTurn(0, true);
+    return true;
   }
-  return { state, charge, summon, attack, endPlayerTurn, draw };
+  function endPlayerTurn() {
+    if (!beginCpuTurn()) return;
+    cpuCharge();
+    while (cpuSummonOne() && state.winner === null) {}
+    while (cpuAttackOne() && state.winner === null) {}
+    finishCpuTurn();
+  }
+  return { state, charge, summon, attack, endPlayerTurn, beginCpuTurn, cpuCharge, cpuSummonOne, cpuAttackOne, finishCpuTurn, draw };
 }
