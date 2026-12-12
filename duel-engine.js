@@ -80,32 +80,37 @@ export function createDuelGame(cardDatabase) {
       }
     }
   }
-  function findEvolutionSource(player, card) {
-    const keywords = card.keywords || {};
-    if (!keywords.evolution) return null;
-    return player.field.find(source => {
+  function getEvolutionCandidates(instanceId, player = state.players[0]) {
+    const card = player.hand.find(c => c.instanceId === instanceId);
+    if (!card || !(card.keywords && card.keywords.evolution)) return [];
+    const keywords = card.keywords;
+    return player.field.filter(source => {
       const colorMatches = !keywords.evolutionColor || source.color === keywords.evolutionColor;
-      const raceMatches = !keywords.evolutionRace ||
-        String(source.race || "").includes(keywords.evolutionRace);
+      const requiredRace = card.id === "super-ryu-king-bolshack"
+        ? "ドラゴン"
+        : keywords.evolutionRace;
+      const raceMatches = !requiredRace || String(source.race || "").includes(requiredRace);
       return colorMatches && raceMatches;
-    }) || null;
+    });
   }
-  function summon(instanceId) {
+  function summon(instanceId, evolutionSourceInstanceId = null) {
     if (state.winner !== null || state.activePlayer !== 0 || state.phase !== "main") return { ok:false, message:"あなたのメインフェイズではありません。" };
     const p = current();
     const index = p.hand.findIndex(c => c.instanceId === instanceId);
     if (index < 0) return { ok:false, message:"手札にカードがありません。" };
     const card = p.hand[index];
     if (card.type !== "クリーチャー" && card.type !== "進化クリーチャー") return { ok:false, message:"このカードは呪文です。今はマナチャージに使えます。" };
-    const source = findEvolutionSource(p, card);
     const keywords = card.keywords || {};
-    if (keywords.evolution && !source) {
-      return { ok:false, message:"進化元になる条件を満たしたクリーチャーがバトルゾーンにいません。" };
+    let source = null;
+    if (keywords.evolution) {
+      source = getEvolutionCandidates(instanceId, p)
+        .find(c => c.instanceId === evolutionSourceInstanceId) || null;
+      if (!source) return { ok:false, message:"進化元にするクリーチャーを選択してください。" };
+    } else if (evolutionSourceInstanceId !== null) {
+      return { ok:false, message:"このカードは進化クリーチャーではありません。" };
     }
-    const freeByGZero = !!(keywords.gZeroBolshackDragon &&
-      p.field.some(c => c.id === "bolshack-dragon"));
     const ready = p.mana.filter(c => !c.tapped);
-    const costToPay = freeByGZero ? 0 : card.cost;
+    const costToPay = card.cost;
     if (ready.length < costToPay) return { ok:false, message:"マナが足りません。（必要：" + costToPay + "）" };
     let paid = 0;
     for (const mana of p.mana) if (!mana.tapped && paid < costToPay) { mana.tapped = true; paid++; }
@@ -117,7 +122,7 @@ export function createDuelGame(cardDatabase) {
     } else {
       note(card.name + "を召喚しました。");
     }
-    card.summoningSick = false;
+    card.summoningSick = !keywords.evolution && !keywords.speedAttacker;
     p.field.push(card);
     return { ok:true, evolved:!!source };
   }
@@ -179,7 +184,7 @@ export function createDuelGame(cardDatabase) {
   }
   function beginCpuTurn() {
     if (state.winner !== null || state.activePlayer !== 0) return false;
-    state.players[0].field.forEach(c => { c.summoningSick = false; c.attacked = false; });
+    state.players[1].field.forEach(c => { c.summoningSick = false; c.attacked = false; });
     startTurn(1, true);
     state.phase = "charge";
     note("CPUのマナチャージステップです。");
@@ -205,19 +210,16 @@ export function createDuelGame(cardDatabase) {
     const p = current();
     const index = p.hand.findIndex(c => {
       if (c.type !== "クリーチャー" && c.type !== "進化クリーチャー") return false;
-      const source = findEvolutionSource(p, c);
-      const freeByGZero = !!(c.keywords && c.keywords.gZeroBolshackDragon &&
-        p.field.some(fieldCard => fieldCard.id === "bolshack-dragon"));
-      const cost = freeByGZero ? 0 : c.cost;
-      return (!c.keywords?.evolution || !!source) &&
-        p.mana.filter(m => !m.tapped).length >= cost;
+      const candidates = getEvolutionCandidates(c.instanceId, p);
+      const canEvolve = !(c.keywords && c.keywords.evolution) || candidates.length > 0;
+      return canEvolve && p.mana.filter(m => !m.tapped).length >= c.cost;
     });
     if (index < 0) return false;
     const card = p.hand.splice(index, 1)[0];
-    const source = findEvolutionSource(p, card);
-    const freeByGZero = !!(card.keywords && card.keywords.gZeroBolshackDragon &&
-      p.field.some(fieldCard => fieldCard.id === "bolshack-dragon"));
-    const cost = freeByGZero ? 0 : card.cost;
+    const source = (card.keywords && card.keywords.evolution)
+      ? getEvolutionCandidates(card.instanceId, p)[0] || null
+      : null;
+    const cost = card.cost;
     let paid = 0;
     for (const mana of p.mana) {
       if (!mana.tapped && paid < cost) { mana.tapped = true; paid++; }
@@ -229,7 +231,7 @@ export function createDuelGame(cardDatabase) {
     } else {
       note("CPUが" + card.name + "を召喚しました。");
     }
-    card.summoningSick = false;
+    card.summoningSick = !(card.keywords && (card.keywords.evolution || card.keywords.speedAttacker));
     p.field.push(card);
     return true;
   }
@@ -262,7 +264,7 @@ export function createDuelGame(cardDatabase) {
   }
   function finishCpuTurn() {
     if (state.winner !== null || state.activePlayer !== 1) return false;
-    state.players[1].field.forEach(c => { c.summoningSick = false; c.attacked = false; });
+    state.players[0].field.forEach(c => { c.summoningSick = false; c.attacked = false; });
     startTurn(0, true);
     return true;
   }
@@ -273,5 +275,5 @@ export function createDuelGame(cardDatabase) {
     while (cpuAttackOne() && state.winner === null) {}
     finishCpuTurn();
   }
-  return { state, charge, summon, attack, advanceToBattle, endPlayerTurn, beginCpuTurn, cpuCharge, cpuSummonOne, beginCpuBattle, cpuAttackOne, finishCpuTurn, draw };
+  return { state, charge, summon, getEvolutionCandidates, attack, advanceToBattle, endPlayerTurn, beginCpuTurn, cpuCharge, cpuSummonOne, beginCpuBattle, cpuAttackOne, finishCpuTurn, draw };
 }
