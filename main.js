@@ -1,6 +1,6 @@
 
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js";
-import { createDuelGame } from "./duel-engine.js";
+import { createDuelGame } from "./duel-engine.js?v=9";
 
 // 2D版から引き継いだカードデータ（対戦処理にはまだ接続していません）
 const CARD_DATABASE = [
@@ -1292,7 +1292,7 @@ try {
   let attackTarget = null;
   let selectedShieldIndices = [];
 
-  function finishAttack(result) {
+  async function finishAttack(result) {
     if (!result.ok) {
       alert(result.message);
       attackMode = "idle";
@@ -1310,7 +1310,11 @@ try {
     selectedCard = null;
     updateActionButtons();
     updateDuelStatus();
+    if (result.brokenCards && result.brokenCards.length) {
+      await resolveShieldQueue(result.brokenCards, result.shieldOwnerIndex);
+    }
     syncHandFromEngine();
+    updateDuelStatus();
     alert(duel.state.log[0]);
   }
 
@@ -1431,6 +1435,56 @@ try {
     overlay.appendChild(panel);
     root.appendChild(overlay);
   });
+  function showShieldReveal(card, ownerIndex) {
+    return new Promise(resolve => {
+      const overlay = document.createElement("div");
+      overlay.style.cssText = "position:fixed;inset:0;z-index:20000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.82);padding:18px;box-sizing:border-box;";
+      const panel = document.createElement("div");
+      panel.style.cssText = "width:min(390px,100%);max-height:92%;overflow:auto;background:linear-gradient(160deg,#f7edda,#d7c19b);color:#2b2118;border:3px solid #80512f;border-radius:18px;padding:18px;box-shadow:0 10px 40px #000b;font-family:sans-serif;text-align:center;box-sizing:border-box;";
+      const heading = document.createElement("div");
+      heading.textContent = "シールドからカードを公開！";
+      heading.style.cssText = "font-size:20px;font-weight:900;margin-bottom:10px;";
+      const image = document.createElement("img");
+      const texture = createCardFaceTexture(card);
+      image.src = texture.image.toDataURL("image/png");
+      texture.dispose();
+      image.alt = card.name || "公開されたカード";
+      image.style.cssText = "display:block;width:min(58vw,220px);max-height:42vh;object-fit:contain;margin:8px auto 12px;border-radius:8px;box-shadow:0 5px 18px #0008;";
+      const details = document.createElement("div");
+      const lines = [card.name || "カード", "文明：" + (card.civilization || "不明"), "コスト：" + (card.cost ?? "不明"), "種類：" + (card.type || "不明"), ...(card.abilities || [])];
+      details.textContent = lines.join("\n");
+      details.style.cssText = "white-space:pre-line;font-size:14px;line-height:1.55;margin:8px 0 14px;";
+      panel.append(heading, image, details);
+      const finish = choice => { overlay.remove(); resolve(choice); };
+      const addButton = (label, color, choice) => {
+        const button = document.createElement("button");
+        button.textContent = label;
+        button.style.cssText = "display:block;width:100%;margin:9px 0;padding:14px 10px;border:0;border-radius:10px;background:" + color + ";color:white;font-size:16px;font-weight:900;touch-action:manipulation;";
+        button.addEventListener("click", () => finish(choice));
+        panel.appendChild(button);
+      };
+      const hasTrigger = !!(card.keywords && card.keywords.sTrigger);
+      if (ownerIndex === 0) {
+        if (hasTrigger) addButton("S・トリガーを使う（コストなし）", "#a43b2d", "use");
+        addButton(hasTrigger ? "使わずに手札へ加える" : "手札に加える", "#315d91", "hand");
+      } else {
+        const cpuUses = hasTrigger;
+        addButton(cpuUses ? "CPUがS・トリガーを使用" : "CPUが手札に加える", cpuUses ? "#a43b2d" : "#315d91", cpuUses ? "use" : "hand");
+      }
+      overlay.appendChild(panel);
+      root.appendChild(overlay);
+    });
+  }
+
+  async function resolveShieldQueue(cards, ownerIndex) {
+    for (const card of cards) {
+      const choice = await showShieldReveal(card, ownerIndex);
+      duel.resolveShieldCard(ownerIndex, card, choice === "use");
+      syncHandFromEngine();
+      updateDuelStatus();
+    }
+  }
+
   phaseButton = createButton("攻撃ステップへ", "#8a6334", () => {
     const result = duel.advanceToBattle();
     if (!result.ok) { alert(result.message); return; }
@@ -1465,13 +1519,17 @@ try {
         const attackResult = duel.cpuAttackOne("ask");
         if (!attackResult) break;
 
+        let resolvedAttack;
         if (attackResult.needsBlockChoice) {
           const decision = await showBlockChoice(attackResult.attacker, attackResult.blockers);
-          duel.cpuAttackOne(decision);
+          resolvedAttack = duel.cpuAttackOne(decision);
         } else {
-          duel.cpuAttackOne("auto");
+          resolvedAttack = duel.cpuAttackOne("auto");
         }
 
+        if (resolvedAttack && resolvedAttack.brokenCards && resolvedAttack.brokenCards.length) {
+          await resolveShieldQueue(resolvedAttack.brokenCards, resolvedAttack.shieldOwnerIndex);
+        }
         syncHandFromEngine();
         updateDuelStatus();
         await waitForCpuAction(950);
