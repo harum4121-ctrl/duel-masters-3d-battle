@@ -806,7 +806,7 @@ try {
       const col = i % 5;
       const row = Math.floor(i / 5);
       createBoardCard(data, -2.4 + col * 1.2, -1.85 - row * 0.85, {
-        opponent: true, tapped: !!data.tapped, zone: "opponent-field"
+        opponent: true, tapped: !!data.tapped || !!data.attacked, zone: "opponent-field"
       });
     });
     // Player field cards remain the original hand-card objects in this scene.
