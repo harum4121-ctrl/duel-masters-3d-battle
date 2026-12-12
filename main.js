@@ -1431,14 +1431,6 @@ try {
     overlay.appendChild(panel);
     root.appendChild(overlay);
   });
-    const decline = document.createElement("button");
-    decline.textContent = "ブロックしない";
-    decline.style.cssText = "display:block;width:100%;margin-top:12px;padding:13px 10px;border:0;border-radius:8px;background:#555;color:white;font-size:15px;font-weight:bold;";
-    decline.addEventListener("click", () => finish("none"));
-    panel.appendChild(decline);
-    overlay.appendChild(panel);
-    root.appendChild(overlay);
-  });
   phaseButton = createButton("攻撃ステップへ", "#8a6334", () => {
     const result = duel.advanceToBattle();
     if (!result.ok) { alert(result.message); return; }
