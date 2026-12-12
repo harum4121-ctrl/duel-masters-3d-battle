@@ -116,6 +116,124 @@ const CARD_DATABASE = [
     type: "呪文",
     abilities: ["このターン、次に召喚する自分のクリーチャーのコストを1少なくし（最低1）、スピードアタッカーを与える"],
     keywords: { kirimomiYamaArashi: true }
+  },
+  {
+    id: "heavens-gate",
+    name: "ヘブンズ・ゲート",
+    civilization: "光",
+    color: "light",
+    cost: 6,
+    type: "呪文",
+    abilities: ["S・トリガー", "光のブロッカーを持つ進化ではないクリーチャーを、手札から最大2体バトルゾーンに出す"],
+    keywords: { sTrigger: true, heavensGate: true }
+  },
+  {
+    id: "yogensha-kuruto",
+    name: "予言者クルト",
+    civilization: "光",
+    color: "light",
+    cost: 1,
+    type: "クリーチャー",
+    race: "ライトブリンガー",
+    power: 500,
+    abilities: [],
+    keywords: {}
+  },
+  {
+    id: "white-knight-holy-spirit-white-kid",
+    name: "白騎士の精霊ホワイト・キッド",
+    civilization: "光",
+    color: "light",
+    cost: 5,
+    type: "クリーチャー",
+    race: "エンジェル・コマンド",
+    power: 6500,
+    abilities: ["ブロッカー", "W・ブレイカー", "このクリーチャーがタップされた時、コスト5以下のクリーチャーを手札から1体出してもよい"],
+    keywords: { blocker: true, wBreaker: true, whiteKidTapTrigger: true }
+  },
+  {
+    id: "archangel-arcadias",
+    name: "精霊王アルカディアス",
+    civilization: "光",
+    color: "light",
+    cost: 6,
+    type: "進化クリーチャー",
+    race: "エンジェル・コマンド",
+    power: 12500,
+    abilities: ["進化：自分のエンジェル・コマンド1体の上に置く", "W・ブレイカー", "光以外の呪文を唱えられない"],
+    keywords: { evolution: true, evolutionColor: "light", evolutionRace: "エンジェル・コマンド", wBreaker: true, arcadiasSpellLock: true }
+  },
+  {
+    id: "kaisar-rule",
+    name: "連戦の精霊龍 カイザルルール",
+    civilization: "光",
+    color: "light",
+    cost: 4,
+    type: "クリーチャー",
+    race: "エンジェル・コマンド・ドラゴン",
+    power: 4000,
+    abilities: ["S・トリガー", "ブロッカー", "自分のターンのはじめに山札の上を見て、エンジェル・コマンドならバトルゾーンに出してもよい。出さなければシールドに加える"],
+    keywords: { sTrigger: true, blocker: true, kaisarRuleStartTurn: true }
+  },
+  {
+    id: "seijo-no-seirei-uru",
+    name: "清浄の精霊ウル",
+    civilization: "光",
+    color: "light",
+    cost: 6,
+    type: "クリーチャー",
+    race: "エンジェル・コマンド",
+    power: 4000,
+    abilities: ["S・トリガー", "ブロッカー", "相手プレイヤーを攻撃できない", "登場時、クリーチャー1体をタップまたはアンタップする"],
+    keywords: { sTrigger: true, blocker: true, cannotAttackPlayer: true, uruEnterChoice: true }
+  },
+  {
+    id: "toumon-no-seirei-welkius",
+    name: "闘門の精霊ウェルキウス",
+    civilization: "光",
+    color: "light",
+    cost: 9,
+    type: "クリーチャー",
+    race: "エンジェル・コマンド",
+    power: 7500,
+    abilities: ["ブロッカー", "W・ブレイカー", "登場時または自分のクリーチャーがバトルに勝った時、1枚引き、手札からブロッカーを1体出してもよい"],
+    keywords: { blocker: true, wBreaker: true, welkiusTrigger: true }
+  },
+  {
+    id: "tenkai-no-seirei-sirius",
+    name: "天海の精霊シリウス",
+    civilization: "光",
+    color: "light",
+    cost: 11,
+    type: "クリーチャー",
+    race: "エンジェル・コマンド",
+    power: 12000,
+    abilities: ["ブロッカー", "T・ブレイカー"],
+    keywords: { blocker: true, tBreaker: true }
+  },
+  {
+    id: "korin-no-seirei-triggerabriel",
+    name: "降臨の精霊 トリガブリエ",
+    civilization: "光",
+    color: "light",
+    cost: 5,
+    type: "クリーチャー",
+    race: "エンジェル・コマンド",
+    power: 3000,
+    abilities: ["S・トリガー", "登場時、自分のクリーチャー1体のパワーを+3000し、ブロッカーを与える（次の自分のターン開始時まで）"],
+    keywords: { sTrigger: true, triggerabrielEnter: true }
+  },
+  {
+    id: "sei-eiyu-gold-de-rayle",
+    name: "聖英雄 ゴール・ド・レイユ",
+    civilization: "光",
+    color: "light",
+    cost: 7,
+    type: "クリーチャー",
+    race: "エンジェル・コマンド",
+    power: 7500,
+    abilities: ["ブロッカー", "W・ブレイカー", "自分の光のクリーチャーはセイバー：エンジェル・コマンドを得る", "マナ武装7：光のカードが7枚以上マナにあれば、光のクリーチャーのシールドカードはS・トリガーを得る"],
+    keywords: { blocker: true, wBreaker: true, angelCommandSaber: true, manaWeapon7LightTrigger: true }
   }
 ];
 
