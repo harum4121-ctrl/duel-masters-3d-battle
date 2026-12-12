@@ -1531,7 +1531,15 @@ try {
   }
 
   async function resolveShieldQueue(cards, ownerIndex) {
-    const selection = await showShieldReveal(cards, ownerIndex);
+    // CPUのシールドはCPU自身の非公開情報。画面には表示せず、CPU側で処理する。
+    // プレイヤーのシールドだけ、持ち主であるプレイヤーに確認画面を表示する。
+    const selection = ownerIndex === 0
+      ? await showShieldReveal(cards, ownerIndex)
+      : {
+          order: cards.map((_, index) => index),
+          useTrigger: cards.some(card => !!(card.keywords && card.keywords.sTrigger))
+        };
+
     for (const index of selection.order) {
       const card = cards[index];
       if (!card) continue;
@@ -1581,7 +1589,9 @@ try {
           const decision = await showBlockChoice(attackResult.attacker, attackResult.blockers);
           resolvedAttack = duel.cpuAttackOne(decision);
         } else {
-          resolvedAttack = duel.cpuAttackOne("auto");
+          // "ask"の時点でブロッカー選択が不要なら攻撃はすでに解決済み。
+          // もう一度cpuAttackOneを呼ぶと、シールド破壊結果を取りこぼす。
+          resolvedAttack = attackResult;
         }
 
         if (resolvedAttack && resolvedAttack.brokenCards && resolvedAttack.brokenCards.length) {
