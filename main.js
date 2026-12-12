@@ -845,7 +845,7 @@ try {
     remaining.forEach((card, i) => {
       const offset = i - center;
       card.userData.baseX = offset * handCardSpacing - handScrollOffset;
-      card.userData.baseY = 3.35;
+      card.userData.baseY = 2.21;
       card.userData.baseZ = handCollapsed ? 8.15 : 6.35;
       card.rotation.z = offset * -0.018;
       card.userData.handIndex = i;
