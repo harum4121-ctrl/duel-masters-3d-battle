@@ -1068,7 +1068,21 @@ try {
     attackSource = selectedCard;
     attackSource.userData.selected = true;
     attackMode = "choose-target";
-    alert("攻撃先をタップしてください。相手プレイヤー側のシールド列をタップすると、シールド選択に進みます。");
+    selectedShieldIndices = [];
+    updateActionButtons();
+    alert("相手のシールド、または相手のクリーチャーをタップしてください。");
+  }
+
+  function confirmShieldAttack() {
+    if (!attackSource) return;
+    const data = attackSource.userData.cardData;
+    const needed = data.keywords && data.keywords.tBreaker ? 3 :
+      data.keywords && data.keywords.wBreaker ? 2 : 1;
+    if (selectedShieldIndices.length < Math.min(needed, duel.state.players[1].shields.length)) {
+      alert("必要な枚数のシールドを選択してください。");
+      return;
+    }
+    finishAttack(duel.attack(data.instanceId, "player", null, selectedShieldIndices));
   }
 
   // Action buttons: always-visible bottom taskbar + contextual card actions
@@ -1145,16 +1159,19 @@ try {
     attackSource = null;
     attackTarget = null;
     selectedShieldIndices = [];
-    // 攻撃を始めたクリーチャーの選択は維持し、通常操作へ戻す。
     selectedCard = null;
     updateActionButtons();
   });
+  const confirmAttackButton = createButton("攻撃を確定", "#8a3d87", confirmShieldAttack);
   const summonButton = createButton("召喚", "#a33c32", useSelectedCard);
   const chargeButton = createButton("マナチャージ", "#315d91", chargeSelectedCard);
 
   function updateActionButtons() {
     buttonContainer.replaceChildren();
     if (attackMode !== "idle") {
+      if (attackMode === "choose-shields" && selectedShieldIndices.length) {
+        buttonContainer.appendChild(confirmAttackButton);
+      }
       buttonContainer.appendChild(cancelAttackButton);
       buttonContainer.style.display = "flex";
       return;
@@ -1253,9 +1270,54 @@ try {
 
     if (overheadView) return;
 
-    // 通常視点は固定。手札以外へのタップでは手札を収納する。
+    // 通常視点は固定。攻撃中は相手側のカード／シールドを対象判定する。
     if (attackMode === "idle") setHandCollapsed(true);
     updatePointer(event);
+
+    if (attackMode !== "idle") {
+      const shieldHits = raycaster.intersectObjects(opponentShieldMeshes, true);
+      if (shieldHits.length) {
+        const shieldGroup = shieldHits[0].object;
+        let shieldMesh = shieldGroup;
+        while (shieldMesh && shieldMesh.userData.shieldIndex === undefined) shieldMesh = shieldMesh.parent;
+        if (shieldMesh && shieldMesh.userData.shieldIndex !== undefined) {
+          const index = shieldMesh.userData.shieldIndex;
+          const data = attackSource && attackSource.userData.cardData;
+          const needed = data && data.keywords && data.keywords.tBreaker ? 3 :
+            data && data.keywords && data.keywords.wBreaker ? 2 : 1;
+          const max = Math.min(needed, duel.state.players[1].shields.length);
+          if (selectedShieldIndices.includes(index)) {
+            selectedShieldIndices = selectedShieldIndices.filter(i => i !== index);
+          } else if (selectedShieldIndices.length < max) {
+            selectedShieldIndices.push(index);
+          }
+          attackMode = "choose-shields";
+          updateActionButtons();
+        }
+      } else {
+        const opponentCards = boardCardGroups.filter(group => group.userData.zone === "opponent-field");
+        const creatureHits = raycaster.intersectObjects(opponentCards, true);
+        if (creatureHits.length && attackSource) {
+          const hitObject = creatureHits[0].object;
+          let targetGroup = hitObject;
+          while (targetGroup && targetGroup.userData.zone !== "opponent-field") targetGroup = targetGroup.parent;
+          const targetData = targetGroup && targetGroup.userData.cardData;
+          if (targetData) {
+            const result = duel.attack(attackSource.userData.cardData.instanceId, "creature", targetData.instanceId);
+            finishAttack(result);
+          }
+        } else {
+          const playerAreaHits = raycaster.intersectObjects(opponentTargetMeshes, true);
+          if (playerAreaHits.length && duel.state.players[1].shields.length === 0) {
+            finishAttack(duel.attack(attackSource.userData.cardData.instanceId, "player"));
+          }
+        }
+      }
+      renderer.domElement.setPointerCapture(event.pointerId);
+      event.preventDefault();
+      return;
+    }
+
     const fieldCards = handCards.filter(card => card.userData.placed);
     const fieldHits = raycaster.intersectObjects(fieldCards, true);
     if (fieldHits.length) {
