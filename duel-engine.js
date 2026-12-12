@@ -241,21 +241,44 @@ export function createDuelGame(cardDatabase) {
     note("CPUの攻撃ステップです。");
     return true;
   }
-  function cpuAttackOne() {
+  function getAvailableBlockers(playerIndex) {
+    return state.players[playerIndex].field.filter(card =>
+      card.keywords && card.keywords.blocker && !card.tapped
+    );
+  }
+  function resolveBlock(attacker, blocker, attackerPlayer, blockerPlayer) {
+    blocker.tapped = true;
+    note(blockerPlayer.name + "の" + blocker.name + "がブロック！");
+    const attackPower = attacker.power || 0;
+    const blockPower = blocker.power || 0;
+    if (attackPower >= blockPower) {
+      attackerPlayer.field = attackerPlayer.field.filter(card => card.instanceId !== attacker.instanceId);
+      sendToGraveyard(attackerPlayer, attacker);
+    }
+    if (blockPower >= attackPower) {
+      blockerPlayer.field = blockerPlayer.field.filter(card => card.instanceId !== blocker.instanceId);
+      sendToGraveyard(blockerPlayer, blocker);
+    }
+    if (attackPower === blockPower) note("ブロッカーと攻撃クリーチャーは相打ちになりました。");
+  }
+  function cpuAttackOne(blockDecision = "auto") {
     if (state.winner !== null || state.activePlayer !== 1 || state.phase !== "battle") return false;
     const p = current();
     const attacker = p.field.find(c => !c.summoningSick && !c.attacked);
     if (!attacker) return false;
+    const defender = state.players[0];
+    const blockers = getAvailableBlockers(0);
+    if (blockDecision === "ask" && blockers.length) {
+      return { needsBlockChoice: true, attacker, blockers };
+    }
     attacker.attacked = true;
-    const blocker = state.players[0].field.find(c => c.keywords && c.keywords.blocker && !c.tapped);
-    if (blocker) {
-      blocker.tapped = true;
-      note("あなたの" + blocker.name + "がCPUの攻撃をブロック！");
-      const ap = attacker.power || 0, bp = blocker.power || 0;
-      if (ap >= bp) { state.players[1].field = state.players[1].field.filter(c => c !== attacker); sendToGraveyard(state.players[1], attacker); }
-      if (bp >= ap) { state.players[0].field = state.players[0].field.filter(c => c !== blocker); sendToGraveyard(state.players[0], blocker); }
-    } else if (state.players[0].shields.length) {
-      breakShields(state.players[0], attacker);
+    const chosenBlocker = blockDecision === "none"
+      ? null
+      : blockers.find(card => card.instanceId === blockDecision) || (blockDecision === "auto" ? blockers[0] : null);
+    if (chosenBlocker) {
+      resolveBlock(attacker, chosenBlocker, p, defender);
+    } else if (defender.shields.length) {
+      breakShields(defender, attacker);
     } else {
       state.winner = 1;
       note("CPUのダイレクトアタック！CPUの勝利！");
