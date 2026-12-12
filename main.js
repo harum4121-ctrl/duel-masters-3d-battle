@@ -1260,7 +1260,8 @@ try {
         lastX: event.clientX,
         startY: event.clientY,
         card: hitCard,
-        dragging: false
+        dragging: false,
+        emptyTap: !hitCard
       });
 
       renderer.domElement.setPointerCapture(event.pointerId);
@@ -1370,6 +1371,8 @@ try {
     if (!handPointer.dragging && handPointer.card) {
       centerHandCard(handPointer.card);
       selectCard(handPointer.card);
+    } else if (!handPointer.dragging && handPointer.emptyTap && attackMode === "idle") {
+      setHandCollapsed(!handCollapsed);
     }
 
     handPointers.delete(event.pointerId);
