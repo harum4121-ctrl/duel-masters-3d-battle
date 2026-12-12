@@ -929,8 +929,13 @@ try {
     updateDuelStatus();
   }
 
+  let phaseButton = null;
   function updateDuelStatus() {
     renderBoardCards();
+    if (phaseButton) {
+      phaseButton.disabled = duel.state.phase !== "main" || duel.state.activePlayer !== 0 || duel.state.winner !== null;
+      phaseButton.textContent = duel.state.phase === "battle" ? "攻撃ステップ中" : "攻撃ステップへ";
+    }
     const p = duel.state.players[0];
     const cpu = duel.state.players[1];
     deckCount.textContent = "あなた 山札:" + p.deck.length + " 手札:" + p.hand.length +
@@ -1155,6 +1160,14 @@ try {
 
   let cpuTurnRunning = false;
   const waitForCpuAction = ms => new Promise(resolve => setTimeout(resolve, ms));
+  phaseButton = createButton("攻撃ステップへ", "#8a6334", () => {
+    const result = duel.advanceToBattle();
+    if (!result.ok) { alert(result.message); return; }
+    phaseButton.disabled = true;
+    phaseButton.textContent = "攻撃ステップ中";
+    updateDuelStatus();
+  }, bottomTaskbar);
+
   const endTurnButton = createButton("ターン終了", "#477448", async () => {
     if (cpuTurnRunning || duel.state.winner !== null || duel.state.activePlayer !== 0) return;
     cpuTurnRunning = true;
@@ -1175,6 +1188,8 @@ try {
         await waitForCpuAction(750);
       }
 
+      if (duel.state.winner === null) duel.beginCpuBattle();
+
       while (duel.state.winner === null && duel.cpuAttackOne()) {
         syncHandFromEngine();
         await waitForCpuAction(950);
@@ -1189,6 +1204,8 @@ try {
       cpuTurnRunning = false;
       endTurnButton.disabled = duel.state.winner !== null;
       endTurnButton.textContent = "ターン終了";
+      phaseButton.disabled = duel.state.phase !== "main" || duel.state.activePlayer !== 0 || duel.state.winner !== null;
+      phaseButton.textContent = duel.state.phase === "battle" ? "攻撃ステップ中" : "攻撃ステップへ";
     }
   }, bottomTaskbar);
 
