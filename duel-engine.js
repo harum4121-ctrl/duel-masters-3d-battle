@@ -168,8 +168,8 @@ export function createDuelGame(cardDatabase) {
       blocker.tapped = true;
       note("CPUの" + blocker.name + "がブロック！");
       const aPower = attacker.power || 0, bPower = blocker.power || 0;
-      if (aPower >= bPower) { defender.field = defender.field.filter(c => c !== blocker); sendToGraveyard(defender, blocker); }
-      if (bPower >= aPower) { state.players[0].field = state.players[0].field.filter(c => c !== attacker); sendToGraveyard(state.players[0], attacker); }
+      if (aPower >= bPower) { state.players[0].field = state.players[0].field.filter(c => c !== attacker); sendToGraveyard(state.players[0], attacker); }
+      if (bPower >= aPower) { defender.field = defender.field.filter(c => c !== blocker); sendToGraveyard(defender, blocker); }
       return { ok:true, blocked:true };
     }
     if (defender.shields.length) {
@@ -252,12 +252,12 @@ export function createDuelGame(cardDatabase) {
     const attackPower = attacker.power || 0;
     const blockPower = blocker.power || 0;
     if (attackPower >= blockPower) {
-      attackerPlayer.field = attackerPlayer.field.filter(card => card.instanceId !== attacker.instanceId);
-      sendToGraveyard(attackerPlayer, attacker);
-    }
-    if (blockPower >= attackPower) {
       blockerPlayer.field = blockerPlayer.field.filter(card => card.instanceId !== blocker.instanceId);
       sendToGraveyard(blockerPlayer, blocker);
+    }
+    if (blockPower >= attackPower) {
+      attackerPlayer.field = attackerPlayer.field.filter(card => card.instanceId !== attacker.instanceId);
+      sendToGraveyard(attackerPlayer, attacker);
     }
     if (attackPower === blockPower) note("ブロッカーと攻撃クリーチャーは相打ちになりました。");
   }
