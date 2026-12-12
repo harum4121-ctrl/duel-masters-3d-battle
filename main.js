@@ -1063,9 +1063,20 @@ try {
   function confirmEvolutionSummon() {
     if (!pendingEvolutionCard || !pendingEvolutionSource) return;
     const card = pendingEvolutionCard;
+    const sourceId = pendingEvolutionSource.userData.cardData.instanceId;
+    const validSource = duel.getEvolutionCandidates(
+      card.userData.cardData.instanceId
+    ).some(candidate => candidate.instanceId === sourceId);
+    if (!validSource) {
+      alert("選択したカードは進化元にできません。もう一度選択してください。");
+      pendingEvolutionSource.userData.selected = false;
+      pendingEvolutionSource = null;
+      updateActionButtons();
+      return;
+    }
     completePlayerSummon(card, duel.summon(
       card.userData.cardData.instanceId,
-      pendingEvolutionSource.userData.cardData.instanceId
+      sourceId
     ));
   }
 
@@ -1464,15 +1475,17 @@ try {
     if (fieldHits.length) {
       const hit = fieldHits[0].object.userData.handCard;
       if (hit && evolutionMode === "choose-source") {
+        const hitData = hit.userData.cardData;
         const candidates = duel.getEvolutionCandidates(
           pendingEvolutionCard.userData.cardData.instanceId
         );
-        const isCandidate = candidates.some(c => c.instanceId === hit.userData.cardData.instanceId);
-        if (isCandidate) {
+        const candidate = candidates.find(c => c.instanceId === hitData.instanceId);
+        if (candidate) {
           if (pendingEvolutionSource) pendingEvolutionSource.userData.selected = false;
           pendingEvolutionSource = hit;
           pendingEvolutionSource.userData.selected = true;
           updateActionButtons();
+          alert("進化元：" + candidate.name + "。このカードでよければ「進化元を確定して召喚」を押してください。");
         } else {
           alert("このクリーチャーは進化元にできません。火のドラゴンを選択してください。");
         }
