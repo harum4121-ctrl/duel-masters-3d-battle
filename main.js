@@ -697,8 +697,6 @@ try {
   handCardData.forEach((data, i) => createHandCard(data, i));
   // Engine-backed cards for shields, mana, graveyards, decks and both battle zones.
   const boardCardGroups = [];
-  const opponentShieldMeshes = [];
-  const opponentTargetMeshes = [opponentTargetArea];
 
   function createBoardCard(data, x, z, options = {}) {
     const group = new THREE.Group();
