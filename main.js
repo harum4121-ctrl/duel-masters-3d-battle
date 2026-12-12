@@ -823,22 +823,29 @@ try {
       });
     });
     // Player field cards remain the original hand-card objects in this scene.
-    // Sync their orientation with the engine's tapped/attacked state.
-    for (const data of player.field) {
+    // Place every field creature from its current engine field index so cards never overlap.
+    for (const [fieldIndex, data] of player.field.entries()) {
+      const column = fieldIndex % 5;
+      const row = Math.floor(fieldIndex / 5);
+      const x = -2.4 + column * 1.2;
+      const z = 1.85 - row * 0.85;
       (data.evolutionSources || []).forEach((source, stackIndex) => {
-        const x = -2.4 + (player.field.indexOf(data) % 5) * 1.2;
-        const z = 1.85 - Math.floor(player.field.indexOf(data) / 5) * 0.85;
         createBoardCard(source, x + 0.12, z + 0.12 + stackIndex * 0.06, {
           zone: "player-evolution-source"
         });
       });
+      const visual = handCards.find(item =>
+        item.userData.cardData.instanceId === data.instanceId
+      );
+      if (visual) {
+        visual.position.set(x, 1.47, z);
+        visual.rotation.set(0, data.tapped || data.attacked ? Math.PI / 2 : 0, 0);
+      }
     }
     for (const visual of handCards) {
       const data = visual.userData.cardData;
       const inMana = player.mana.find(card => card.instanceId === data.instanceId);
-      const inField = player.field.find(card => card.instanceId === data.instanceId);
       if (inMana) visual.rotation.y = inMana.tapped ? Math.PI / 2 : 0;
-      if (inField) visual.rotation.y = (inField.tapped || inField.attacked) ? Math.PI / 2 : 0;
     }
   }
 
@@ -1021,11 +1028,13 @@ try {
   // Use card: Battle Zone
   function completePlayerSummon(card, result) {
     if (!result.ok) { alert(result.message); return; }
-    const usedCount = handCards.filter(item => item.userData.placed).length;
+    const fieldIndex = duel.state.players[0].field.findIndex(
+      item => item.instanceId === card.userData.cardData.instanceId
+    );
     card.userData.placed = true;
     card.userData.selected = false;
-    const column = usedCount % 5;
-    const row = Math.floor(usedCount / 5);
+    const column = Math.max(0, fieldIndex) % 5;
+    const row = Math.floor(Math.max(0, fieldIndex) / 5);
     card.position.set(-2.4 + column * 1.2, 1.47, 1.85 - row * 0.85);
     card.rotation.set(0, 0, 0);
     selectedCard = null;
@@ -1395,6 +1404,38 @@ try {
   renderer.domElement.addEventListener("pointerdown", event => {
     const rect = renderer.domElement.getBoundingClientRect();
 
+    // Evolution source selection takes priority over the lower hand swipe area.
+    // This prevents the lowered hand region from swallowing battle-zone taps.
+    if (evolutionMode === "choose-source") {
+      updatePointer(event);
+      const fieldCards = handCards.filter(card => card.userData.placed);
+      const fieldHits = raycaster.intersectObjects(fieldCards, true);
+      if (fieldHits.length) {
+        let hitObject = fieldHits[0].object;
+        while (hitObject && !hitObject.userData.handCard) hitObject = hitObject.parent;
+        const hit = hitObject && hitObject.userData.handCard;
+        if (hit) {
+          const hitData = hit.userData.cardData;
+          const candidates = duel.getEvolutionCandidates(
+            pendingEvolutionCard.userData.cardData.instanceId
+          );
+          const candidate = candidates.find(c => c.instanceId === hitData.instanceId);
+          if (candidate) {
+            if (pendingEvolutionSource) pendingEvolutionSource.userData.selected = false;
+            pendingEvolutionSource = hit;
+            pendingEvolutionSource.userData.selected = true;
+            updateActionButtons();
+            alert("進化元：" + candidate.name + "。このカードでよければ「進化元を確定して召喚」を押してください。");
+          } else {
+            alert("このクリーチャーは進化元にできません。火のドラゴンを選択してください。");
+          }
+        }
+      }
+      renderer.domElement.setPointerCapture(event.pointerId);
+      event.preventDefault();
+      return;
+    }
+
     if (event.clientY >= rect.top + rect.height * 0.48) {
       updatePointer(event);
 
@@ -1473,25 +1514,10 @@ try {
     const fieldCards = handCards.filter(card => card.userData.placed);
     const fieldHits = raycaster.intersectObjects(fieldCards, true);
     if (fieldHits.length) {
-      const hit = fieldHits[0].object.userData.handCard;
-      if (hit && evolutionMode === "choose-source") {
-        const hitData = hit.userData.cardData;
-        const candidates = duel.getEvolutionCandidates(
-          pendingEvolutionCard.userData.cardData.instanceId
-        );
-        const candidate = candidates.find(c => c.instanceId === hitData.instanceId);
-        if (candidate) {
-          if (pendingEvolutionSource) pendingEvolutionSource.userData.selected = false;
-          pendingEvolutionSource = hit;
-          pendingEvolutionSource.userData.selected = true;
-          updateActionButtons();
-          alert("進化元：" + candidate.name + "。このカードでよければ「進化元を確定して召喚」を押してください。");
-        } else {
-          alert("このクリーチャーは進化元にできません。火のドラゴンを選択してください。");
-        }
-      } else if (hit && evolutionMode === "idle") {
-        selectCard(hit);
-      }
+      let hitObject = fieldHits[0].object;
+      while (hitObject && !hitObject.userData.handCard) hitObject = hitObject.parent;
+      const hit = hitObject && hitObject.userData.handCard;
+      if (hit && evolutionMode === "idle") selectCard(hit);
     }
     renderer.domElement.setPointerCapture(event.pointerId);
     event.preventDefault();
