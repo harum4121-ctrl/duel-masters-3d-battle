@@ -36,10 +36,23 @@ export function createDuelGame(cardDatabase) {
     p.mana.forEach(card => card.tapped = false);
     p.manaCharged = false;
     state.activePlayer = index;
-    state.phase = "main";
+    state.phase = "start";
     state.turn++;
+    note(p.name + "のターン開始");
+    note(p.name + "のマナをアンタップしました。");
+    state.phase = "draw";
     if (shouldDraw) draw(p);
-    note(p.name + "のターン");
+    else note("先攻1ターン目のため、ドローを行いません。");
+    state.phase = "main";
+    note("メインステップです。");
+  }
+  function advanceToBattle() {
+    if (state.winner !== null || state.activePlayer !== 0 || state.phase !== "main") {
+      return { ok: false, message: "メインステップではありません。" };
+    }
+    state.phase = "battle";
+    note("攻撃ステップに入りました。");
+    return { ok: true };
   }
   function charge(instanceId) {
     if (state.winner !== null || state.activePlayer !== 0 || state.phase !== "main") return { ok:false, message:"あなたのメインフェイズではありません。" };
@@ -84,7 +97,7 @@ export function createDuelGame(cardDatabase) {
     return brokenCards.length;
   }
   function attack(attackerInstanceId, target = "player", targetInstanceId = null, selectedShieldIndices = null) {
-    if (state.winner !== null || state.activePlayer !== 0 || state.phase !== "main") return { ok:false, message:"あなたの攻撃フェイズではありません。" };
+    if (state.winner !== null || state.activePlayer !== 0 || state.phase !== "battle") return { ok:false, message:"攻撃ステップではありません。" };
     const attacker = state.players[0].field.find(c => c.instanceId === attackerInstanceId);
     if (!attacker) return { ok:false, message:"攻撃するクリーチャーを選んでください。" };
     if (attacker.summoningSick) return { ok:false, message:"召喚したターンは攻撃できません。" };
@@ -131,20 +144,27 @@ export function createDuelGame(cardDatabase) {
     if (state.winner !== null || state.activePlayer !== 0) return false;
     state.players[0].field.forEach(c => { c.summoningSick = false; c.attacked = false; });
     startTurn(1, true);
+    state.phase = "charge";
+    note("CPUのマナチャージステップです。");
     return state.winner === null;
   }
   function cpuCharge() {
-    if (state.winner !== null || state.activePlayer !== 1) return false;
+    if (state.winner !== null || state.activePlayer !== 1 || state.phase !== "charge") return false;
     const p = current();
-    if (!p.hand.length || p.manaCharged) return false;
-    const [card] = p.hand.splice(0, 1);
-    p.mana.push(card);
-    p.manaCharged = true;
-    note("CPUがマナチャージしました。");
-    return true;
+    let charged = false;
+    if (p.hand.length && !p.manaCharged) {
+      const [card] = p.hand.splice(0, 1);
+      p.mana.push(card);
+      p.manaCharged = true;
+      note("CPUがマナチャージしました。");
+      charged = true;
+    }
+    state.phase = "main";
+    note("CPUのメインステップです。");
+    return charged;
   }
   function cpuSummonOne() {
-    if (state.winner !== null || state.activePlayer !== 1) return false;
+    if (state.winner !== null || state.activePlayer !== 1 || state.phase !== "main") return false;
     const p = current();
     const ready = p.mana.filter(c => !c.tapped).length;
     const index = p.hand.findIndex(c =>
@@ -161,8 +181,14 @@ export function createDuelGame(cardDatabase) {
     note("CPUが" + card.name + "を召喚しました。");
     return true;
   }
+  function beginCpuBattle() {
+    if (state.winner !== null || state.activePlayer !== 1 || state.phase !== "main") return false;
+    state.phase = "battle";
+    note("CPUの攻撃ステップです。");
+    return true;
+  }
   function cpuAttackOne() {
-    if (state.winner !== null || state.activePlayer !== 1) return false;
+    if (state.winner !== null || state.activePlayer !== 1 || state.phase !== "battle") return false;
     const p = current();
     const attacker = p.field.find(c => !c.summoningSick && !c.attacked);
     if (!attacker) return false;
@@ -195,5 +221,5 @@ export function createDuelGame(cardDatabase) {
     while (cpuAttackOne() && state.winner === null) {}
     finishCpuTurn();
   }
-  return { state, charge, summon, attack, endPlayerTurn, beginCpuTurn, cpuCharge, cpuSummonOne, cpuAttackOne, finishCpuTurn, draw };
+  return { state, charge, summon, attack, advanceToBattle, endPlayerTurn, beginCpuTurn, cpuCharge, cpuSummonOne, beginCpuBattle, cpuAttackOne, finishCpuTurn, draw };
 }
