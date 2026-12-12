@@ -851,6 +851,45 @@ try {
 
   renderBoardCards();
 
+  // Card zoom overlay: presentation only; it does not change duel state.
+  const cardZoomOverlay = document.createElement("div");
+  cardZoomOverlay.style.cssText = "position:absolute;inset:0;z-index:30;display:none;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;background:rgba(0,0,0,.78);pointer-events:auto;";
+  const cardZoomPanel = document.createElement("div");
+  cardZoomPanel.style.cssText = "width:min(88vw,360px);max-height:90%;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px;border:2px solid #d8bd83;border-radius:16px;background:linear-gradient(145deg,#30251d,#171310);box-shadow:0 12px 36px rgba(0,0,0,.6);color:#fff;text-align:center;";
+  const cardZoomImage = document.createElement("img");
+  cardZoomImage.alt = "拡大カード";
+  cardZoomImage.style.cssText = "display:block;width:auto;height:min(58vh,480px);max-width:100%;object-fit:contain;border-radius:7px;box-shadow:0 5px 16px rgba(0,0,0,.55);";
+  const cardZoomDetails = document.createElement("div");
+  cardZoomDetails.style.cssText = "width:100%;font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;";
+  const cardZoomClose = document.createElement("button");
+  cardZoomClose.textContent = "閉じる";
+  cardZoomClose.style.cssText = "padding:10px 28px;border:1px solid #fff8;border-radius:10px;background:#79512f;color:white;font-size:15px;font-weight:bold;";
+  cardZoomPanel.append(cardZoomImage, cardZoomDetails, cardZoomClose);
+  cardZoomOverlay.appendChild(cardZoomPanel);
+  root.appendChild(cardZoomOverlay);
+  const closeCardZoom = () => { cardZoomOverlay.style.display = "none"; };
+  cardZoomClose.addEventListener("click", closeCardZoom);
+  cardZoomOverlay.addEventListener("click", event => {
+    if (event.target === cardZoomOverlay) closeCardZoom();
+  });
+  function showCardZoom(data) {
+    if (!data) return;
+    const texture = createCardFaceTexture(data);
+    cardZoomImage.src = texture.image.toDataURL("image/png");
+    texture.dispose();
+    const lines = [
+      data.name || "カード",
+      "文明：" + (data.civilization || "不明"),
+      "コスト：" + (data.cost ?? "不明"),
+      "種類：" + (data.type || "不明"),
+      data.race ? "種族：" + data.race : "",
+      data.power !== undefined ? "パワー：" + data.power : "",
+      ...(data.abilities || [])
+    ].filter(Boolean);
+    cardZoomDetails.textContent = lines.join("\\n");
+    cardZoomOverlay.style.display = "flex";
+  }
+
   // Horizontally scrollable and reorderable hand
   let handScrollOffset = 0;
   let handCollapsed = false;
@@ -1440,7 +1479,7 @@ try {
       updatePointer(event);
 
       const availableCards = handCards.filter(
-        card => card.userData.placed || (!card.userData.placed && !card.userData.charged)
+        card => card.userData.placed || card.userData.charged || (!card.userData.placed && !card.userData.charged)
       );
       const hits = raycaster.intersectObjects(availableCards, true);
       const hitCard = hits.length
@@ -1511,6 +1550,21 @@ try {
       return;
     }
 
+    // In normal mode, tapping a board card opens its zoom view.
+    // Attack and evolution selection paths above retain priority.
+    const boardHits = raycaster.intersectObjects(boardCardGroups, true);
+    if (boardHits.length) {
+      let boardGroup = boardHits[0].object;
+      while (boardGroup && !boardGroup.userData.zone) boardGroup = boardGroup.parent;
+      if (boardGroup && boardGroup.userData.cardData &&
+          /mana|graveyard|field/.test(boardGroup.userData.zone)) {
+        showCardZoom(boardGroup.userData.cardData);
+        renderer.domElement.setPointerCapture(event.pointerId);
+        event.preventDefault();
+        return;
+      }
+    }
+
     const fieldCards = handCards.filter(card => card.userData.placed);
     const fieldHits = raycaster.intersectObjects(fieldCards, true);
     if (fieldHits.length) {
@@ -1565,6 +1619,7 @@ try {
     if (!handPointer.dragging && handPointer.card) {
       centerHandCard(handPointer.card);
       selectCard(handPointer.card);
+      showCardZoom(handPointer.card.userData.cardData);
     } else if (!handPointer.dragging && handPointer.emptyTap && attackMode === "idle") {
       setHandCollapsed(!handCollapsed);
     }
