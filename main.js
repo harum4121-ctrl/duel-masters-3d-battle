@@ -799,11 +799,7 @@ try {
         opponent: true, tapped: !!data.tapped, zone: "opponent-mana"
       })
     );
-    player.mana.forEach((data, i) =>
-      createBoardCard(data, (i - (player.mana.length - 1) / 2) * 0.9, 4.85, {
-        tapped: !!data.tapped, zone: "player-mana"
-      })
-    );
+    // Player mana cards remain the original hand-card objects in this scene.
 
     // Battle-zone creatures are also read directly from the engine.
     cpu.field.forEach((data, i) => {
@@ -813,13 +809,15 @@ try {
         opponent: true, tapped: !!data.tapped, zone: "opponent-field"
       });
     });
-    player.field.forEach((data, i) => {
-      const col = i % 5;
-      const row = Math.floor(i / 5);
-      createBoardCard(data, -2.4 + col * 1.2, 1.85 + row * 0.85, {
-        tapped: !!data.tapped || !!data.attacked, zone: "player-field"
-      });
-    });
+    // Player field cards remain the original hand-card objects in this scene.
+    // Sync their orientation with the engine's tapped/attacked state.
+    for (const visual of handCards) {
+      const data = visual.userData.cardData;
+      const inMana = player.mana.find(card => card.instanceId === data.instanceId);
+      const inField = player.field.find(card => card.instanceId === data.instanceId);
+      if (inMana) visual.rotation.y = inMana.tapped ? Math.PI / 2 : 0;
+      if (inField) visual.rotation.y = (inField.tapped || inField.attacked) ? Math.PI / 2 : 0;
+    }
   }
 
   renderBoardCards();
