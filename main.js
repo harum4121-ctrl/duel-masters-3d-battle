@@ -811,12 +811,28 @@ try {
     cpu.field.forEach((data, i) => {
       const col = i % 5;
       const row = Math.floor(i / 5);
-      createBoardCard(data, -2.4 + col * 1.2, -1.85 - row * 0.85, {
+      const x = -2.4 + col * 1.2;
+      const z = -1.85 - row * 0.85;
+      (data.evolutionSources || []).forEach((source, stackIndex) => {
+        createBoardCard(source, x + 0.12, z - 0.12 - stackIndex * 0.06, {
+          opponent: true, zone: "opponent-field"
+        });
+      });
+      createBoardCard(data, x, z, {
         opponent: true, tapped: !!data.tapped || !!data.attacked, zone: "opponent-field"
       });
     });
     // Player field cards remain the original hand-card objects in this scene.
     // Sync their orientation with the engine's tapped/attacked state.
+    for (const data of player.field) {
+      (data.evolutionSources || []).forEach((source, stackIndex) => {
+        const x = -2.4 + (player.field.indexOf(data) % 5) * 1.2;
+        const z = 1.85 - Math.floor(player.field.indexOf(data) / 5) * 0.85;
+        createBoardCard(source, x + 0.12, z + 0.12 + stackIndex * 0.06, {
+          zone: "player-evolution-source"
+        });
+      });
+    }
     for (const visual of handCards) {
       const data = visual.userData.cardData;
       const inMana = player.mana.find(card => card.instanceId === data.instanceId);
@@ -921,9 +937,29 @@ try {
   }
 
   function syncHandFromEngine() {
+    const player = duel.state.players[0];
+    const activeIds = new Set([
+      ...player.hand.map(c => c.instanceId),
+      ...player.mana.map(c => c.instanceId),
+      ...player.field.map(c => c.instanceId)
+    ]);
+    for (const visual of [...handCards]) {
+      const id = visual.userData.cardData.instanceId;
+      if (!activeIds.has(id)) {
+        scene.remove(visual);
+        const index = handCards.indexOf(visual);
+        if (index >= 0) handCards.splice(index, 1);
+        if (selectedCard === visual) selectedCard = null;
+      }
+    }
     const known = new Set(handCards.map(card => card.userData.cardData.instanceId));
-    for (const data of duel.state.players[0].hand) {
+    for (const data of player.hand) {
       if (!known.has(data.instanceId)) createHandCard(data, handCards.length);
+    }
+    for (const visual of handCards) {
+      const data = visual.userData.cardData;
+      visual.userData.placed = player.field.some(c => c.instanceId === data.instanceId);
+      visual.userData.charged = player.mana.some(c => c.instanceId === data.instanceId);
     }
     arrangeHand();
     updateDuelStatus();
