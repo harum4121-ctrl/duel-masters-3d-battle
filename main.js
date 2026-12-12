@@ -71,8 +71,8 @@ const CARD_DATABASE = [
     type: "進化クリーチャー",
     race: "アーマード・ドラゴン",
     power: 13000,
-    abilities: ["進化：自分の火のドラゴン1体の上に置く", "G・ゼロ：自分のバトルゾーンにボルシャック・ドラゴンがあればコストを支払わずに召喚してもよい", "T・ブレイカー", "攻撃中、自分の墓地にある火のカード1枚につきパワー+1000"],
-    keywords: { evolution: true, evolutionColor: "fire", gZeroBolshackDragon: true, tBreaker: true, powerAttackerPerFireGrave: 1000 }
+    abilities: ["進化：自分の火のドラゴン1体の上に置く", "T・ブレイカー", "攻撃中、自分の墓地にある火のカード1枚につきパワー+1000"],
+    keywords: { evolution: true, evolutionColor: "fire", evolutionRace: "ドラゴン", tBreaker: true, powerAttackerPerFireGrave: 1000 }
   },
   {
     id: "bolshack-fire",
@@ -988,6 +988,9 @@ try {
   const pointer = new THREE.Vector2();
 
   let selectedCard = null;
+  let pendingEvolutionCard = null;
+  let pendingEvolutionSource = null;
+  let evolutionMode = "idle";
 
   function updatePointer(event) {
     const rect = renderer.domElement.getBoundingClientRect();
@@ -1016,36 +1019,63 @@ try {
   }
 
   // Use card: Battle Zone
-  function useSelectedCard() {
-    if (!selectedCard) return;
-
-    const card = selectedCard;
-    const result = duel.summon(card.userData.cardData.instanceId);
+  function completePlayerSummon(card, result) {
     if (!result.ok) { alert(result.message); return; }
-
-    const usedCount = handCards.filter(
-      item => item.userData.placed
-    ).length;
-
+    const usedCount = handCards.filter(item => item.userData.placed).length;
     card.userData.placed = true;
     card.userData.selected = false;
-
-    // Battle zone: center of player's side
     const column = usedCount % 5;
     const row = Math.floor(usedCount / 5);
-
-    card.position.set(
-      -2.4 + column * 1.2,
-      1.47,
-      1.85 - row * 0.85
-    );
-
+    card.position.set(-2.4 + column * 1.2, 1.47, 1.85 - row * 0.85);
     card.rotation.set(0, 0, 0);
-
     selectedCard = null;
+    pendingEvolutionCard = null;
+    pendingEvolutionSource = null;
+    evolutionMode = "idle";
     arrangeHand();
     updateActionButtons();
     updateDuelStatus();
+    syncHandFromEngine();
+  }
+
+  function useSelectedCard() {
+    if (!selectedCard) return;
+    const card = selectedCard;
+    const data = card.userData.cardData;
+    if (data.keywords && data.keywords.evolution) {
+      const candidates = duel.getEvolutionCandidates(data.instanceId);
+      if (!candidates.length) {
+        alert("進化元にできる火のドラゴンがバトルゾーンにいません。");
+        return;
+      }
+      pendingEvolutionCard = card;
+      pendingEvolutionSource = null;
+      evolutionMode = "choose-source";
+      card.userData.selected = false;
+      selectedCard = null;
+      updateActionButtons();
+      alert("進化元にする火のドラゴンをバトルゾーンから選択してください。");
+      return;
+    }
+    completePlayerSummon(card, duel.summon(data.instanceId));
+  }
+
+  function confirmEvolutionSummon() {
+    if (!pendingEvolutionCard || !pendingEvolutionSource) return;
+    const card = pendingEvolutionCard;
+    completePlayerSummon(card, duel.summon(
+      card.userData.cardData.instanceId,
+      pendingEvolutionSource.userData.cardData.instanceId
+    ));
+  }
+
+  function cancelEvolutionSummon() {
+    if (pendingEvolutionCard) pendingEvolutionCard.userData.selected = false;
+    if (pendingEvolutionSource) pendingEvolutionSource.userData.selected = false;
+    pendingEvolutionCard = null;
+    pendingEvolutionSource = null;
+    evolutionMode = "idle";
+    updateActionButtons();
   }
 
   // Charge card: Mana Zone
@@ -1260,11 +1290,19 @@ try {
     updateActionButtons();
   });
   const confirmAttackButton = createButton("攻撃を確定", "#8a3d87", confirmShieldAttack);
+  const confirmEvolutionButton = createButton("進化元を確定して召喚", "#a33c32", confirmEvolutionSummon);
+  const cancelEvolutionButton = createButton("進化選択をキャンセル", "#666666", cancelEvolutionSummon);
   const summonButton = createButton("召喚", "#a33c32", useSelectedCard);
   const chargeButton = createButton("マナチャージ", "#315d91", chargeSelectedCard);
 
   function updateActionButtons() {
     buttonContainer.replaceChildren();
+    if (evolutionMode !== "idle") {
+      if (pendingEvolutionSource) buttonContainer.appendChild(confirmEvolutionButton);
+      buttonContainer.appendChild(cancelEvolutionButton);
+      buttonContainer.style.display = "flex";
+      return;
+    }
     if (attackMode !== "idle") {
       if (attackMode === "choose-target" && duel.state.players[1].shields.length === 0) {
         buttonContainer.appendChild(directAttackButton);
@@ -1425,7 +1463,22 @@ try {
     const fieldHits = raycaster.intersectObjects(fieldCards, true);
     if (fieldHits.length) {
       const hit = fieldHits[0].object.userData.handCard;
-      if (hit) selectCard(hit);
+      if (hit && evolutionMode === "choose-source") {
+        const candidates = duel.getEvolutionCandidates(
+          pendingEvolutionCard.userData.cardData.instanceId
+        );
+        const isCandidate = candidates.some(c => c.instanceId === hit.userData.cardData.instanceId);
+        if (isCandidate) {
+          if (pendingEvolutionSource) pendingEvolutionSource.userData.selected = false;
+          pendingEvolutionSource = hit;
+          pendingEvolutionSource.userData.selected = true;
+          updateActionButtons();
+        } else {
+          alert("このクリーチャーは進化元にできません。火のドラゴンを選択してください。");
+        }
+      } else if (hit && evolutionMode === "idle") {
+        selectCard(hit);
+      }
     }
     renderer.domElement.setPointerCapture(event.pointerId);
     event.preventDefault();
