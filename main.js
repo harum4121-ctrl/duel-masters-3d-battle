@@ -360,26 +360,8 @@ try {
   scene.add(opponentTargetArea);
   opponentTargetMeshes.push(opponentTargetArea);
 
-  // Opponent resource row: graveyard, deck and shields
-  card(-3.45, -3.35, Math.PI, 0x477448, false); // Opponent graveyard
-  card(-2.15, -3.35, Math.PI, 0x315f9b, true);  // Opponent deck
-  for (let i = 0; i < 5; i++) {
-    card((i - 2) * 1.05, -3.35, Math.PI, 0x315f9b, true);
-  }
-
-  // Player resource row: shields, deck and graveyard
-  for (let i = 0; i < 5; i++) {
-    card((i - 2) * 1.05, 3.35, 0, 0x315f9b, true);
-  }
-  card(2.15, 3.35, 0, 0x315f9b, true);  // Player deck
-  card(3.45, 3.35, 0, 0x477448, false); // Player graveyard
-
-  // Mana rows for both players
-  for (let i = 0; i < 6; i++) {
-    const x = (i - 2.5) * 0.9;
-    card(x, -4.85, Math.PI, 0x477448, false);
-    card(x, 4.85, 0, 0x477448, false);
-  }
+  // Resource and battle cards are rendered from the duel engine state below.
+  // No static placeholder cards are placed in these zones.
 
   // Opponent character
   const opponent = new THREE.Group();
@@ -713,6 +695,136 @@ try {
   }
 
   handCardData.forEach((data, i) => createHandCard(data, i));
+  // Engine-backed cards for shields, mana, graveyards, decks and both battle zones.
+  const boardCardGroups = [];
+  const opponentShieldMeshes = [];
+  const opponentTargetMeshes = [opponentTargetArea];
+
+  function createBoardCard(data, x, z, options = {}) {
+    const group = new THREE.Group();
+    group.position.set(x, 1.43, z);
+    group.rotation.y = options.opponent ? Math.PI : 0;
+    if (options.tapped) group.rotation.y += Math.PI / 2;
+
+    const edge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.82, 0.075, 1.18),
+      mat(0x171412, 0.48)
+    );
+    edge.castShadow = true;
+    edge.receiveShadow = true;
+    group.add(edge);
+
+    if (options.faceDown) {
+      const back = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.78, 1.14),
+        mat(0x315078, 0.5)
+      );
+      back.rotation.x = -Math.PI / 2;
+      back.position.y = 0.041;
+      group.add(back);
+      const emblem = new THREE.Mesh(
+        new THREE.CircleGeometry(0.19, 24),
+        mat(0xb7c8dc, 0.45)
+      );
+      emblem.rotation.x = -Math.PI / 2;
+      emblem.position.y = 0.05;
+      group.add(emblem);
+    } else {
+      const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.78, 1.14),
+        new THREE.MeshStandardMaterial({
+          map: createCardFaceTexture(data),
+          roughness: 0.52,
+          metalness: 0.04
+        })
+      );
+      face.rotation.x = -Math.PI / 2;
+      face.position.y = 0.041;
+      group.add(face);
+    }
+
+    group.userData.cardData = data || null;
+    group.userData.zone = options.zone || "";
+    group.userData.shieldIndex = options.shieldIndex;
+    scene.add(group);
+    boardCardGroups.push(group);
+    return group;
+  }
+
+  function renderBoardCards() {
+    for (const group of boardCardGroups) scene.remove(group);
+    boardCardGroups.length = 0;
+    opponentShieldMeshes.length = 0;
+
+    const players = duel.state.players;
+    const player = players[0];
+    const cpu = players[1];
+
+    // Opponent shields (hidden), deck stack and visible graveyard cards.
+    cpu.shields.forEach((data, i) => {
+      const mesh = createBoardCard(data, (i - (cpu.shields.length - 1) / 2) * 1.05, -3.35, {
+        opponent: true, faceDown: true, zone: "opponent-shield", shieldIndex: i
+      });
+      opponentShieldMeshes.push(mesh);
+    });
+    for (let i = 0; i < Math.min(4, cpu.deck.length); i++) {
+      createBoardCard(null, -2.15 + i * 0.035, -3.35 - i * 0.035, {
+        opponent: true, faceDown: true, zone: "opponent-deck"
+      });
+    }
+    cpu.graveyard.slice(-4).forEach((data, i) =>
+      createBoardCard(data, -3.45 + i * 0.08, -3.35 - i * 0.08, {
+        opponent: true, zone: "opponent-graveyard"
+      })
+    );
+
+    // Player shields (hidden), deck stack and graveyard.
+    player.shields.forEach((data, i) =>
+      createBoardCard(data, (i - (player.shields.length - 1) / 2) * 1.05, 3.35, {
+        faceDown: true, zone: "player-shield"
+      })
+    );
+    for (let i = 0; i < Math.min(4, player.deck.length); i++) {
+      createBoardCard(null, 2.15 + i * 0.035, 3.35 + i * 0.035, {
+        faceDown: true, zone: "player-deck"
+      });
+    }
+    player.graveyard.slice(-4).forEach((data, i) =>
+      createBoardCard(data, 3.45 + i * 0.08, 3.35 + i * 0.08, {
+        zone: "player-graveyard"
+      })
+    );
+
+    // Mana cards show their faces; tapped cards are turned sideways.
+    cpu.mana.forEach((data, i) =>
+      createBoardCard(data, (i - (cpu.mana.length - 1) / 2) * 0.9, -4.85, {
+        opponent: true, tapped: !!data.tapped, zone: "opponent-mana"
+      })
+    );
+    player.mana.forEach((data, i) =>
+      createBoardCard(data, (i - (player.mana.length - 1) / 2) * 0.9, 4.85, {
+        tapped: !!data.tapped, zone: "player-mana"
+      })
+    );
+
+    // Battle-zone creatures are also read directly from the engine.
+    cpu.field.forEach((data, i) => {
+      const col = i % 5;
+      const row = Math.floor(i / 5);
+      createBoardCard(data, -2.4 + col * 1.2, -1.85 - row * 0.85, {
+        opponent: true, tapped: !!data.tapped, zone: "opponent-field"
+      });
+    });
+    player.field.forEach((data, i) => {
+      const col = i % 5;
+      const row = Math.floor(i / 5);
+      createBoardCard(data, -2.4 + col * 1.2, 1.85 + row * 0.85, {
+        tapped: !!data.tapped || !!data.attacked, zone: "player-field"
+      });
+    });
+  }
+
+  renderBoardCards();
 
   // Horizontally scrollable and reorderable hand
   let handScrollOffset = 0;
@@ -816,6 +928,7 @@ try {
   }
 
   function updateDuelStatus() {
+    renderBoardCards();
     const p = duel.state.players[0];
     const cpu = duel.state.players[1];
     deckCount.textContent = "あなた 山札:" + p.deck.length + " 手札:" + p.hand.length +
