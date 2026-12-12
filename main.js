@@ -1297,6 +1297,10 @@ try {
 
   async function finishAttack(result) {
     if (!result.ok) {
+      if (attackSource) {
+        attackSource.rotation.set(0, attackSource.userData.cardData.tapped ? Math.PI / 2 : 0, 0);
+        attackSource.userData.selected = false;
+      }
       alert(result.message);
       attackMode = "idle";
       attackSource = null;
@@ -1305,7 +1309,11 @@ try {
       updateActionButtons();
       return;
     }
-    if (attackSource) attackSource.userData.selected = false;
+    if (attackSource) {
+      attackSource.userData.selected = false;
+      const cardData = attackSource.userData.cardData;
+      attackSource.rotation.set(0, cardData.tapped ? Math.PI / 2 : 0, 0);
+    }
     attackMode = "idle";
     attackSource = null;
     attackTarget = null;
@@ -1328,6 +1336,8 @@ try {
     }
     attackSource = selectedCard;
     attackSource.userData.selected = true;
+    // 攻撃対象を選んでいる間も、攻撃クリーチャーをタップ状態で表示する。
+    attackSource.rotation.set(0, Math.PI / 2, 0);
     attackMode = "choose-target";
     selectedShieldIndices = [];
     updateActionButtons();
@@ -1622,7 +1632,10 @@ try {
     finishAttack(duel.attack(attackSource.userData.cardData.instanceId, "player"));
   });
   const cancelAttackButton = createButton("攻撃をキャンセル", "#666666", () => {
-    if (attackSource) attackSource.userData.selected = false;
+    if (attackSource) {
+      attackSource.userData.selected = false;
+      attackSource.rotation.set(0, attackSource.userData.cardData.tapped ? Math.PI / 2 : 0, 0);
+    }
     attackMode = "idle";
     attackSource = null;
     attackTarget = null;
