@@ -1120,6 +1120,9 @@ try {
     for (const data of player.hand) {
       if (!known.has(data.instanceId)) createHandCard(data, handCards.length);
     }
+    for (const data of player.field) {
+      if (!known.has(data.instanceId)) createHandCard(data, handCards.length);
+    }
     for (const visual of handCards) {
       const data = visual.userData.cardData;
       visual.userData.placed = player.field.some(c => c.instanceId === data.instanceId);
