@@ -758,40 +758,46 @@ try {
     const player = players[0];
     const cpu = players[1];
 
-    // Opponent shields (hidden), deck stack and visible graveyard cards.
-    cpu.shields.forEach((data, i) => {
-      const mesh = createBoardCard(data, (i - (cpu.shields.length - 1) / 2) * 1.05, -3.35, {
-        opponent: true, faceDown: true, zone: "opponent-shield", shieldIndex: i
+    // Resource rows: keep shields, deck and graveyard in separate lanes.
+    // Shield spacing expands as needed; deck and graveyard stay outside the row.
+    const shieldSpacing = 0.9;
+    const resourceRowY = 3.35;
+    const renderResourceRow = (side, shields, deck, graveyard, opponentSide) => {
+      const shieldCount = shields.length;
+      const shieldWidth = Math.max(0, (shieldCount - 1) * shieldSpacing);
+      const sideOffset = Math.max(3.25, shieldWidth / 2 + 1.35);
+      shields.forEach((data, i) => {
+        const x = (i - (shieldCount - 1) / 2) * shieldSpacing;
+        const mesh = createBoardCard(data, x, opponentSide ? -resourceRowY : resourceRowY, {
+          opponent: opponentSide, faceDown: true,
+          zone: opponentSide ? "opponent-shield" : "player-shield",
+          shieldIndex: i
+        });
+        if (opponentSide) opponentShieldMeshes.push(mesh);
       });
-      opponentShieldMeshes.push(mesh);
-    });
-    for (let i = 0; i < Math.min(4, cpu.deck.length); i++) {
-      createBoardCard(null, -2.15 + i * 0.035, -3.35 - i * 0.035, {
-        opponent: true, faceDown: true, zone: "opponent-deck"
-      });
-    }
-    cpu.graveyard.slice(-4).forEach((data, i) =>
-      createBoardCard(data, -3.45 + i * 0.08, -3.35 - i * 0.08, {
-        opponent: true, zone: "opponent-graveyard"
-      })
-    );
 
-    // Player shields (hidden), deck stack and graveyard.
-    player.shields.forEach((data, i) =>
-      createBoardCard(data, (i - (player.shields.length - 1) / 2) * 1.05, 3.35, {
-        faceDown: true, zone: "player-shield"
-      })
-    );
-    for (let i = 0; i < Math.min(4, player.deck.length); i++) {
-      createBoardCard(null, 2.15 + i * 0.035, 3.35 + i * 0.035, {
-        faceDown: true, zone: "player-deck"
-      });
-    }
-    player.graveyard.slice(-4).forEach((data, i) =>
-      createBoardCard(data, 3.45 + i * 0.08, 3.35 + i * 0.08, {
-        zone: "player-graveyard"
-      })
-    );
+      const deckX = side === "left" ? -sideOffset : sideOffset;
+      const graveX = -deckX;
+      const rowZ = opponentSide ? -resourceRowY : resourceRowY;
+      for (let i = 0; i < Math.min(4, deck.length); i++) {
+        createBoardCard(null, deckX + (side === "left" ? -1 : 1) * i * 0.035,
+          rowZ + (opponentSide ? -1 : 1) * i * 0.035, {
+            opponent: opponentSide, faceDown: true,
+            zone: opponentSide ? "opponent-deck" : "player-deck"
+          });
+      }
+      graveyard.slice(-4).forEach((data, i) =>
+        createBoardCard(data,
+          graveX + (side === "left" ? -1 : 1) * i * 0.08,
+          rowZ + (opponentSide ? -1 : 1) * i * 0.08, {
+            opponent: opponentSide,
+            zone: opponentSide ? "opponent-graveyard" : "player-graveyard"
+          })
+      );
+    };
+
+    renderResourceRow("left", cpu.shields, cpu.deck, cpu.graveyard, true);
+    renderResourceRow("right", player.shields, player.deck, player.graveyard, false);
 
     // Mana cards show their faces; tapped cards are turned sideways.
     cpu.mana.forEach((data, i) =>
