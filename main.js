@@ -1438,51 +1438,105 @@ try {
     overlay.appendChild(panel);
     root.appendChild(overlay);
   });
-  function showShieldReveal(card, ownerIndex) {
+  function showShieldReveal(cards, ownerIndex) {
     return new Promise(resolve => {
       const overlay = document.createElement("div");
-      overlay.style.cssText = "position:fixed;inset:0;z-index:20000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.82);padding:18px;box-sizing:border-box;";
+      overlay.style.cssText = "position:fixed;inset:0;z-index:20000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.86);padding:12px;box-sizing:border-box;";
       const panel = document.createElement("div");
-      panel.style.cssText = "width:min(390px,100%);max-height:92%;overflow:auto;background:linear-gradient(160deg,#f7edda,#d7c19b);color:#2b2118;border:3px solid #80512f;border-radius:18px;padding:18px;box-shadow:0 10px 40px #000b;font-family:sans-serif;text-align:center;box-sizing:border-box;";
+      panel.style.cssText = "width:min(760px,100%);max-height:94%;overflow:auto;background:linear-gradient(160deg,#f7edda,#d7c19b);color:#2b2118;border:3px solid #80512f;border-radius:18px;padding:16px 12px;box-shadow:0 10px 40px #000b;font-family:sans-serif;text-align:center;box-sizing:border-box;";
       const heading = document.createElement("div");
-      heading.textContent = "シールドからカードを公開！";
-      heading.style.cssText = "font-size:20px;font-weight:900;margin-bottom:10px;";
-      const image = document.createElement("img");
-      const texture = createCardFaceTexture(card);
-      image.src = texture.image.toDataURL("image/png");
-      texture.dispose();
-      image.alt = card.name || "公開されたカード";
-      image.style.cssText = "display:block;width:min(58vw,220px);max-height:42vh;object-fit:contain;margin:8px auto 12px;border-radius:8px;box-shadow:0 5px 18px #0008;";
-      const details = document.createElement("div");
-      const lines = [card.name || "カード", "文明：" + (card.civilization || "不明"), "コスト：" + (card.cost ?? "不明"), "種類：" + (card.type || "不明"), ...(card.abilities || [])];
-      details.textContent = lines.join("\n");
-      details.style.cssText = "white-space:pre-line;font-size:14px;line-height:1.55;margin:8px 0 14px;";
-      panel.append(heading, image, details);
-      const finish = choice => { overlay.remove(); resolve(choice); };
-      const addButton = (label, color, choice) => {
+      heading.textContent = ownerIndex === 0 ? "ブレイクされたシールドを確認！" : "CPUのシールドを公開！";
+      heading.style.cssText = "font-size:20px;font-weight:900;margin-bottom:6px;";
+      const instruction = document.createElement("div");
+      instruction.textContent = ownerIndex === 0
+        ? "カードをタップして処理する順番を決めてください。"
+        : "公開されたカードを確認してください。";
+      instruction.style.cssText = "font-size:13px;line-height:1.5;margin-bottom:12px;";
+      const cardRow = document.createElement("div");
+      cardRow.style.cssText = "display:flex;justify-content:center;align-items:flex-start;gap:8px;flex-wrap:wrap;width:100%;margin:8px auto 14px;";
+      panel.append(heading, instruction, cardRow);
+
+      const order = [];
+      const cardButtons = [];
+      const hasAnyTrigger = cards.some(card => !!(card.keywords && card.keywords.sTrigger));
+      const refreshOrder = () => {
+        cardButtons.forEach((item, index) => {
+          const orderIndex = order.indexOf(index);
+          item.badge.textContent = orderIndex >= 0 ? String(orderIndex + 1) : "";
+          item.badge.style.display = orderIndex >= 0 ? "flex" : "none";
+          item.button.style.outline = orderIndex >= 0 ? "4px solid #e0a526" : "none";
+          item.button.style.transform = orderIndex >= 0 ? "translateY(-5px)" : "none";
+        });
+        instruction.textContent = ownerIndex === 0
+          ? (order.length === cards.length
+            ? "順番が決まりました。S・トリガーを使用するか選んでください。"
+            : "カードをタップして処理する順番を決めてください（" + order.length + "/" + cards.length + "枚）。")
+          : "CPUが公開カードを順番に処理します。";
+        confirmArea.replaceChildren();
+        if (ownerIndex === 0 && order.length !== cards.length) return;
+        if (ownerIndex === 0 && hasAnyTrigger) {
+          addActionButton("S・トリガーを使用する", "#a43b2d", true);
+          addActionButton("使用しない（すべて手札へ）", "#315d91", false);
+        } else if (ownerIndex === 0) {
+          addActionButton("手札に加える", "#315d91", false);
+        } else {
+          addActionButton(hasAnyTrigger ? "CPUがS・トリガーを使用" : "確認して続ける", "#a43b2d", hasAnyTrigger);
+        }
+      };
+      const confirmArea = document.createElement("div");
+      confirmArea.style.cssText = "display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:12px;";
+      panel.appendChild(confirmArea);
+      const addActionButton = (label, color, useTrigger) => {
         const button = document.createElement("button");
         button.textContent = label;
-        button.style.cssText = "display:block;width:100%;margin:9px 0;padding:14px 10px;border:0;border-radius:10px;background:" + color + ";color:white;font-size:16px;font-weight:900;touch-action:manipulation;";
-        button.addEventListener("click", () => finish(choice));
-        panel.appendChild(button);
+        button.style.cssText = "padding:13px 15px;border:0;border-radius:10px;background:" + color + ";color:white;font-size:15px;font-weight:900;touch-action:manipulation;";
+        button.addEventListener("click", () => {
+          const chosenOrder = ownerIndex === 0 ? [...order] : cards.map((_, index) => index);
+          overlay.remove();
+          resolve({ order:chosenOrder, useTrigger });
+        });
+        confirmArea.appendChild(button);
       };
-      const hasTrigger = !!(card.keywords && card.keywords.sTrigger);
-      if (ownerIndex === 0) {
-        if (hasTrigger) addButton("S・トリガーを使う（コストなし）", "#a43b2d", "use");
-        addButton(hasTrigger ? "使わずに手札へ加える" : "手札に加える", "#315d91", "hand");
-      } else {
-        const cpuUses = hasTrigger;
-        addButton(cpuUses ? "CPUがS・トリガーを使用" : "CPUが手札に加える", cpuUses ? "#a43b2d" : "#315d91", cpuUses ? "use" : "hand");
-      }
+
+      cards.forEach((card, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.style.cssText = "position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;width:clamp(78px,20vw,145px);padding:5px;border:2px solid #80512f;border-radius:10px;background:#fff8e9;touch-action:manipulation;";
+        const image = document.createElement("img");
+        const texture = createCardFaceTexture(card);
+        image.src = texture.image.toDataURL("image/png");
+        texture.dispose();
+        image.alt = card.name || "公開されたカード";
+        image.style.cssText = "display:block;width:100%;aspect-ratio:0.69;object-fit:cover;border-radius:5px;";
+        const name = document.createElement("span");
+        name.textContent = card.name || "カード";
+        name.style.cssText = "font-size:11px;font-weight:900;line-height:1.25;overflow-wrap:anywhere;";
+        const badge = document.createElement("span");
+        badge.style.cssText = "position:absolute;top:-9px;left:-9px;width:30px;height:30px;border-radius:50%;background:#d99a18;color:#fff;border:2px solid white;display:none;align-items:center;justify-content:center;font-size:17px;font-weight:900;box-shadow:0 2px 7px #0008;";
+        button.append(image, name, badge);
+        button.addEventListener("click", () => {
+          if (ownerIndex !== 0) return;
+          const existing = order.indexOf(index);
+          if (existing >= 0) order.splice(existing, 1);
+          else order.push(index);
+          refreshOrder();
+        });
+        cardRow.appendChild(button);
+        cardButtons.push({ button, badge });
+      });
+      refreshOrder();
       overlay.appendChild(panel);
       root.appendChild(overlay);
     });
   }
 
   async function resolveShieldQueue(cards, ownerIndex) {
-    for (const card of cards) {
-      const choice = await showShieldReveal(card, ownerIndex);
-      duel.resolveShieldCard(ownerIndex, card, choice === "use");
+    const selection = await showShieldReveal(cards, ownerIndex);
+    for (const index of selection.order) {
+      const card = cards[index];
+      if (!card) continue;
+      const useThisTrigger = selection.useTrigger && !!(card.keywords && card.keywords.sTrigger);
+      duel.resolveShieldCard(ownerIndex, card, useThisTrigger);
       syncHandFromEngine();
       updateDuelStatus();
     }
