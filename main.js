@@ -1,6 +1,6 @@
 
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js";
-import { createDuelGame } from "./duel-engine.js?v=11";
+import { createDuelGame } from "./duel-engine.js?v=12";
 
 // 2D版から引き継いだカードデータ（対戦処理にはまだ接続していません）
 const CARD_DATABASE = [
@@ -1270,21 +1270,27 @@ try {
   }
 
   async function resolveBallistaPlayerChoice(effectResult) {
-    // 現在の効果が完了するまで次の登場時効果には進まず、
-    // 完了後にエンジンの待機キューから次の効果を取り出す。
+    // 1つの効果を最後まで解決してから、次の待機中効果へ進む。
     let pending = effectResult;
     while (pending) {
-      if (pending.status === "needsTargetChoice") {
-        if (pending.event && pending.event.playerIndex === 0) {
-          const chosenId = await showEffectTargetChoice(
-            pending.event.cardName + "の登場時効果：対象を選択",
-            pending.candidates
-          );
-          pending = duel.resolveNextEnterEffect(chosenId);
-        } else {
-          const first = pending.candidates && pending.candidates[0];
-          pending = duel.resolveNextEnterEffect(first ? first.instanceId : null);
+      if (pending.status === "needsTargetChoice" || pending.status === "needsHandChoice") {
+        const chosenId = await showEffectTargetChoice(
+          pending.event.cardName + (pending.status === "needsHandChoice" ? "：手札から出すカードを選択" : "：対象を選択"),
+          pending.candidates
+        );
+        pending = duel.resolveNextEnterEffect(chosenId);
+      } else if (pending.status === "needsDecision") {
+        let decision = "yes";
+        if (pending.decisionType === "tapMode") {
+          decision = window.confirm("対象のクリーチャーをタップしますか？\nキャンセルを選ぶとアンタップします。") ? "tap" : "untap";
+        } else if (pending.decisionType === "optionalBlocker") {
+          decision = window.confirm("手札からブロッカーを1体出しますか？") ? "yes" : "no";
+        } else if (pending.decisionType === "galawaldBattle") {
+          decision = window.confirm("ガラワルドの効果で相手クリーチャーとバトルしますか？") ? "yes" : "no";
+        } else if (pending.decisionType === "galawaldDraw") {
+          decision = window.confirm("ガラワルドの効果でカードを1枚引きますか？") ? "yes" : "no";
         }
+        pending = duel.resolveNextEnterEffect(null, decision);
       } else {
         pending = duel.resolveNextEnterEffect();
       }
