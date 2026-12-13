@@ -168,6 +168,23 @@ export function createDuelGame(cardDatabase) {
     return { ok:true, status:"resolved", activated:true, resolved:true, affected:selected };
   }
 
+  function resolveBallistaEnter(actorIndex, selectedInstanceId = null) {
+    const action = { type:"destroy", target:"opponentCreature", condition:{ maxCost:4 } };
+    const targets = getEffectTargets(actorIndex, action.target, action.condition);
+    if (!targets.length) {
+      note("バリスタ・ドラゴンの登場時効果：対象となるコスト4以下の相手クリーチャーがいません。");
+      return { ok:true, status:"unavailable", activated:true, resolved:false, affected:[] };
+    }
+    if (selectedInstanceId === null) {
+      if (targets.length === 1) selectedInstanceId = targets[0].instanceId;
+      else return {
+        ok:true, status:"needsTargetChoice", activated:true, resolved:false,
+        candidates:targets.map(card => ({ instanceId:card.instanceId, name:card.name, cost:card.cost, power:card.power }))
+      };
+    }
+    return resolveTargetedEffect(actorIndex, action, [selectedInstanceId]);
+  }
+
   function getEvolutionCandidates(instanceId, player = state.players[0]) {
     const card = player.hand.find(c => c.instanceId === instanceId);
     if (!card || !(card.keywords && card.keywords.evolution)) return [];
@@ -212,7 +229,10 @@ export function createDuelGame(cardDatabase) {
     }
     card.summoningSick = !keywords.evolution && !keywords.speedAttacker;
     p.field.push(card);
-    return { ok:true, evolved:!!source };
+    const enterEffect = card.id === "bolshack-ballista-dragon"
+      ? resolveBallistaEnter(0)
+      : null;
+    return { ok:true, evolved:!!source, enterEffect };
   }
   function breakShields(player, attacker, selectedIndices = null) {
     const count = attacker.keywords && attacker.keywords.tBreaker ? 3 : attacker.keywords && attacker.keywords.wBreaker ? 2 : 1;
@@ -239,7 +259,10 @@ export function createDuelGame(cardDatabase) {
         player.graveyard.push(card);
         note(player.name + "がS・トリガーで" + card.name + "を唱えました。");
       }
-      return { ok:true, usedTrigger:true };
+      const enterEffect = card.id === "bolshack-ballista-dragon" && String(card.type || "").includes("クリーチャー")
+        ? resolveBallistaEnter(playerIndex)
+        : null;
+      return { ok:true, usedTrigger:true, enterEffect };
     }
     player.hand.push(card);
     note(player.name + "が公開した" + card.name + "を手札に加えました。");
@@ -351,6 +374,11 @@ export function createDuelGame(cardDatabase) {
     }
     card.summoningSick = !(card.keywords && (card.keywords.evolution || card.keywords.speedAttacker));
     p.field.push(card);
+    if (card.id === "bolshack-ballista-dragon") {
+      const targets = getEffectTargets(1, "opponentCreature", { maxCost:4 });
+      if (targets.length) resolveBallistaEnter(1, targets[0].instanceId);
+      else resolveBallistaEnter(1);
+    }
     return true;
   }
   function beginCpuBattle() {
@@ -419,5 +447,5 @@ export function createDuelGame(cardDatabase) {
     while (cpuAttackOne() && state.winner === null) {}
     finishCpuTurn();
   }
-  return { state, charge, summon, getEvolutionCandidates, getEffectTargets, resolveTargetedEffect, attack, advanceToBattle, endPlayerTurn, beginCpuTurn, cpuCharge, cpuSummonOne, beginCpuBattle, cpuAttackOne, finishCpuTurn, resolveShieldCard, draw };
+  return { state, charge, summon, getEvolutionCandidates, getEffectTargets, resolveTargetedEffect, resolveBallistaEnter, attack, advanceToBattle, endPlayerTurn, beginCpuTurn, cpuCharge, cpuSummonOne, beginCpuBattle, cpuAttackOne, finishCpuTurn, resolveShieldCard, draw };
 }
