@@ -1845,9 +1845,18 @@ try {
         card => card.userData.placed || card.userData.charged || (!card.userData.placed && !card.userData.charged)
       );
       const hits = raycaster.intersectObjects(availableCards, true);
-      const hitCard = hits.length
-        ? hits[0].object.userData.handCard
-        : null;
+      let hitCard = null;
+      if (hits.length) {
+        // 選択枠(LineLoop)が先に当たる場合もあるため、
+        // ヒットした子オブジェクトからカード本体まで親をたどる。
+        let hitObject = hits[0].object;
+        while (hitObject && !hitObject.userData.handCard &&
+               !hitObject.userData.cardData) {
+          hitObject = hitObject.parent;
+        }
+        hitCard = hitObject &&
+          (hitObject.userData.handCard || hitObject);
+      }
 
       handPointers.set(event.pointerId, {
         startX: event.clientX,
