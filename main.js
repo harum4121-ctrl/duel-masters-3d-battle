@@ -1,6 +1,6 @@
 
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js";
-import { createDuelGame } from "./duel-engine.js?v=9";
+import { createDuelGame } from "./duel-engine.js?v=10";
 
 // 2D版から引き継いだカードデータ（対戦処理にはまだ接続していません）
 const CARD_DATABASE = [
@@ -794,6 +794,19 @@ try {
     handCard.userData.placed = false;
     handCard.userData.charged = false;
     handCard.userData.cardData = data;
+    const selectionFrame = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(-0.405, 0.052, -0.585),
+        new THREE.Vector3(0.405, 0.052, -0.585),
+        new THREE.Vector3(0.405, 0.052, 0.585),
+        new THREE.Vector3(-0.405, 0.052, 0.585)
+      ]),
+      new THREE.LineBasicMaterial({ color: 0xffd21f, linewidth: 3 })
+    );
+    selectionFrame.visible = false;
+    selectionFrame.userData.selectionFrame = true;
+    handCard.add(selectionFrame);
+    handCard.userData.selectionFrame = selectionFrame;
     const edge = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.075, 1.18), mat(0x171412, 0.48));
     edge.castShadow = true;
     edge.receiveShadow = true;
@@ -861,6 +874,20 @@ try {
 
     group.userData.cardData = data || null;
     group.userData.zone = options.zone || "";
+    if (data) {
+      const selectionFrame = new THREE.LineLoop(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(-0.405, 0.052, -0.585),
+          new THREE.Vector3(0.405, 0.052, -0.585),
+          new THREE.Vector3(0.405, 0.052, 0.585),
+          new THREE.Vector3(-0.405, 0.052, 0.585)
+        ]),
+        new THREE.LineBasicMaterial({ color: 0xffd21f, linewidth: 3 })
+      );
+      selectionFrame.visible = false;
+      group.add(selectionFrame);
+      group.userData.selectionFrame = selectionFrame;
+    }
     group.userData.shieldIndex = options.shieldIndex;
     scene.add(group);
     boardCardGroups.push(group);
@@ -1171,18 +1198,49 @@ try {
   function selectCard(card) {
     if (selectedCard === card) {
       selectedCard.userData.selected = false;
+      if (selectedCard.userData.selectionFrame) selectedCard.userData.selectionFrame.visible = false;
       selectedCard = null;
       updateActionButtons();
       return;
     }
-
     if (selectedCard) {
       selectedCard.userData.selected = false;
+      if (selectedCard.userData.selectionFrame) selectedCard.userData.selectionFrame.visible = false;
     }
-
     selectedCard = card;
     selectedCard.userData.selected = true;
+    if (selectedCard.userData.selectionFrame) selectedCard.userData.selectionFrame.visible = true;
     updateActionButtons();
+  }
+
+  function showEffectTargetChoice(title, candidates) {
+    return new Promise(resolve => {
+      const overlay = document.createElement("div");
+      overlay.style.cssText = "position:fixed;inset:0;z-index:10020;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.76);padding:18px;box-sizing:border-box;";
+      const panel = document.createElement("div");
+      panel.style.cssText = "width:min(420px,100%);max-height:80vh;overflow:auto;background:#f4ead7;color:#2b2118;border:3px solid #80512f;border-radius:14px;padding:18px;box-shadow:0 8px 30px #0008;font-family:sans-serif;text-align:center;";
+      const heading = document.createElement("div");
+      heading.textContent = title;
+      heading.style.cssText = "font-size:18px;font-weight:900;margin-bottom:12px;";
+      panel.appendChild(heading);
+      const finish = id => { overlay.remove(); resolve(id); };
+      candidates.forEach(candidate => {
+        const button = document.createElement("button");
+        button.textContent = candidate.name + "（コスト" + candidate.cost + "）";
+        button.style.cssText = "display:block;width:100%;margin:7px 0;padding:13px;border:0;border-radius:8px;background:#8a3d32;color:white;font-size:15px;font-weight:bold;";
+        button.addEventListener("click", () => finish(candidate.instanceId));
+        panel.appendChild(button);
+      });
+      overlay.appendChild(panel);
+      root.appendChild(overlay);
+    });
+  }
+
+  async function resolveBallistaPlayerChoice(effectResult) {
+    if (!effectResult || effectResult.status !== "needsTargetChoice") return;
+    const chosenId = await showEffectTargetChoice("バリスタ・ドラゴンの登場時効果：破壊する相手クリーチャーを選択", effectResult.candidates);
+    duel.resolveBallistaEnter(0, chosenId);
+    updateDuelStatus();
   }
 
   // Use card: Battle Zone
@@ -1205,6 +1263,7 @@ try {
     updateActionButtons();
     updateDuelStatus();
     syncHandFromEngine();
+    if (result.enterEffect) resolveBallistaPlayerChoice(result.enterEffect);
   }
 
   function useSelectedCard() {
@@ -1554,7 +1613,10 @@ try {
       const card = cards[index];
       if (!card) continue;
       const useThisTrigger = selection.useTrigger && !!(card.keywords && card.keywords.sTrigger);
-      duel.resolveShieldCard(ownerIndex, card, useThisTrigger);
+      const shieldResult = duel.resolveShieldCard(ownerIndex, card, useThisTrigger);
+      if (ownerIndex === 0 && shieldResult && shieldResult.enterEffect) {
+        await resolveBallistaPlayerChoice(shieldResult.enterEffect);
+      }
       syncHandFromEngine();
       updateDuelStatus();
     }
@@ -1648,6 +1710,9 @@ try {
   const cancelEvolutionButton = createButton("進化選択をキャンセル", "#666666", cancelEvolutionSummon);
   const summonButton = createButton("召喚", "#a33c32", useSelectedCard);
   const chargeButton = createButton("マナチャージ", "#315d91", chargeSelectedCard);
+  const detailButton = createButton("詳細", "#5b5148", () => {
+    if (selectedCard && selectedCard.userData.cardData) showCardZoom(selectedCard.userData.cardData);
+  });
 
   function updateActionButtons() {
     buttonContainer.replaceChildren();
@@ -1673,11 +1738,12 @@ try {
       return;
     }
 
+    buttonContainer.appendChild(detailButton);
     if (selectedCard.userData.placed) {
       if (duel.state.phase === "battle" && duel.state.activePlayer === 0) {
         buttonContainer.appendChild(attackButton);
       }
-      buttonContainer.style.display = buttonContainer.childElementCount ? "flex" : "none";
+      buttonContainer.style.display = "flex";
       return;
     }
 
@@ -1845,15 +1911,14 @@ try {
       return;
     }
 
-    // In normal mode, tapping a board card opens its zoom view.
-    // Attack and evolution selection paths above retain priority.
+    // Board cards are selected first; card details open only from the action button.
     const boardHits = raycaster.intersectObjects(boardCardGroups, true);
     if (boardHits.length) {
       let boardGroup = boardHits[0].object;
       while (boardGroup && !boardGroup.userData.zone) boardGroup = boardGroup.parent;
       if (boardGroup && boardGroup.userData.cardData &&
           /mana|graveyard|field/.test(boardGroup.userData.zone)) {
-        showCardZoom(boardGroup.userData.cardData);
+        selectCard(boardGroup);
         renderer.domElement.setPointerCapture(event.pointerId);
         event.preventDefault();
         return;
@@ -1914,7 +1979,6 @@ try {
     if (!handPointer.dragging && handPointer.card) {
       centerHandCard(handPointer.card);
       selectCard(handPointer.card);
-      showCardZoom(handPointer.card.userData.cardData);
     } else if (!handPointer.dragging && handPointer.emptyTap && attackMode === "idle") {
       setHandCollapsed(!handCollapsed);
     }
