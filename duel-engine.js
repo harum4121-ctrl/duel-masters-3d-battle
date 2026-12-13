@@ -259,9 +259,12 @@ export function createDuelGame(cardDatabase) {
         player.graveyard.push(card);
         note(player.name + "がS・トリガーで" + card.name + "を唱えました。");
       }
-      const enterEffect = card.id === "bolshack-ballista-dragon" && String(card.type || "").includes("クリーチャー")
+      let enterEffect = card.id === "bolshack-ballista-dragon" && String(card.type || "").includes("クリーチャー")
         ? resolveBallistaEnter(playerIndex)
         : null;
+      if (playerIndex === 1 && enterEffect && enterEffect.status === "needsTargetChoice") {
+        enterEffect = resolveBallistaEnter(playerIndex, enterEffect.candidates[0].instanceId);
+      }
       return { ok:true, usedTrigger:true, enterEffect };
     }
     player.hand.push(card);
