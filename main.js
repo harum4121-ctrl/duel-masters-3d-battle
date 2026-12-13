@@ -1859,7 +1859,6 @@ try {
           } else {
             alert("このクリーチャーは進化元にできません。火のドラゴンを選択してください。");
           }
-        }
       }
       renderer.domElement.setPointerCapture(event.pointerId);
       event.preventDefault();
