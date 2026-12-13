@@ -185,6 +185,57 @@ export function createDuelGame(cardDatabase) {
     return resolveTargetedEffect(actorIndex, action, [selectedInstanceId]);
   }
 
+  // 登場時効果キュー：現在処理中の効果が終わるまで、後続の登場時効果を待機させる。
+  const pendingEnterEffects = [];
+  let activeEnterEffect = null;
+  let enterEffectSequence = 0;
+
+  function queueEnterEffect(playerIndex, card) {
+    if (!card || !card.id) return;
+    // 現在実装済みの登場時効果を登録。今後は card.effects の trigger:"onEnter" に拡張する。
+    if (card.id !== "bolshack-ballista-dragon") return;
+    pendingEnterEffects.push({
+      sequence: ++enterEffectSequence,
+      playerIndex,
+      cardInstanceId: card.instanceId,
+      cardId: card.id,
+      cardName: card.name
+    });
+    note(card.name + "の登場時効果を処理待ちにしました。");
+  }
+
+  function resolveNextEnterEffect(selectedInstanceId = null) {
+    if (!activeEnterEffect) activeEnterEffect = pendingEnterEffects.shift() || null;
+    if (!activeEnterEffect) return null;
+
+    const event = activeEnterEffect;
+    let effect;
+    if (event.cardId === "bolshack-ballista-dragon") {
+      if (event.playerIndex === 1 && selectedInstanceId === null) {
+        const targets = getEffectTargets(1, "opponentCreature", { maxCost:4 });
+        selectedInstanceId = targets.length ? targets[0].instanceId : null;
+      }
+      effect = resolveBallistaEnter(event.playerIndex, selectedInstanceId);
+    } else {
+      effect = { ok:true, status:"unavailable", activated:true, resolved:false, affected:[] };
+    }
+
+    if (effect.status !== "needsTargetChoice") activeEnterEffect = null;
+    return { ...effect, event };
+  }
+
+  function processCpuEnterEffects() {
+    let result = resolveNextEnterEffect();
+    while (result) {
+      if (result.status === "needsTargetChoice") {
+        const first = result.candidates && result.candidates[0];
+        result = resolveNextEnterEffect(first ? first.instanceId : null);
+      } else {
+        result = resolveNextEnterEffect();
+      }
+    }
+  }
+
   function getEvolutionCandidates(instanceId, player = state.players[0]) {
     const card = player.hand.find(c => c.instanceId === instanceId);
     if (!card || !(card.keywords && card.keywords.evolution)) return [];
@@ -229,9 +280,8 @@ export function createDuelGame(cardDatabase) {
     }
     card.summoningSick = !keywords.evolution && !keywords.speedAttacker;
     p.field.push(card);
-    const enterEffect = card.id === "bolshack-ballista-dragon"
-      ? resolveBallistaEnter(0)
-      : null;
+    queueEnterEffect(0, card);
+    const enterEffect = resolveNextEnterEffect();
     return { ok:true, evolved:!!source, enterEffect };
   }
   function breakShields(player, attacker, selectedIndices = null) {
@@ -259,12 +309,10 @@ export function createDuelGame(cardDatabase) {
         player.graveyard.push(card);
         note(player.name + "がS・トリガーで" + card.name + "を唱えました。");
       }
-      let enterEffect = card.id === "bolshack-ballista-dragon" && String(card.type || "").includes("クリーチャー")
-        ? resolveBallistaEnter(playerIndex)
-        : null;
-      if (playerIndex === 1 && enterEffect && enterEffect.status === "needsTargetChoice") {
-        enterEffect = resolveBallistaEnter(playerIndex, enterEffect.candidates[0].instanceId);
-      }
+      if (String(card.type || "").includes("クリーチャー")) queueEnterEffect(playerIndex, card);
+      const enterEffect = playerIndex === 0
+        ? resolveNextEnterEffect()
+        : (processCpuEnterEffects(), null);
       return { ok:true, usedTrigger:true, enterEffect };
     }
     player.hand.push(card);
@@ -377,11 +425,8 @@ export function createDuelGame(cardDatabase) {
     }
     card.summoningSick = !(card.keywords && (card.keywords.evolution || card.keywords.speedAttacker));
     p.field.push(card);
-    if (card.id === "bolshack-ballista-dragon") {
-      const targets = getEffectTargets(1, "opponentCreature", { maxCost:4 });
-      if (targets.length) resolveBallistaEnter(1, targets[0].instanceId);
-      else resolveBallistaEnter(1);
-    }
+    queueEnterEffect(1, card);
+    processCpuEnterEffects();
     return true;
   }
   function beginCpuBattle() {
@@ -450,5 +495,5 @@ export function createDuelGame(cardDatabase) {
     while (cpuAttackOne() && state.winner === null) {}
     finishCpuTurn();
   }
-  return { state, charge, summon, getEvolutionCandidates, getEffectTargets, resolveTargetedEffect, resolveBallistaEnter, attack, advanceToBattle, endPlayerTurn, beginCpuTurn, cpuCharge, cpuSummonOne, beginCpuBattle, cpuAttackOne, finishCpuTurn, resolveShieldCard, draw };
+  return { state, charge, summon, getEvolutionCandidates, getEffectTargets, resolveTargetedEffect, resolveBallistaEnter, resolveNextEnterEffect, queueEnterEffect, processCpuEnterEffects, attack, advanceToBattle, endPlayerTurn, beginCpuTurn, cpuCharge, cpuSummonOne, beginCpuBattle, cpuAttackOne, finishCpuTurn, resolveShieldCard, draw };
 }
