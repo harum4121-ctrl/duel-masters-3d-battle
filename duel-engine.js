@@ -84,6 +84,90 @@ export function createDuelGame(cardDatabase) {
       }
     }
   }
+  // 共通効果処理：対象条件に合うクリーチャーを安全に検索する。
+  // 対象が0体の場合は空配列を返し、呼び出し側が効果を正常終了できるようにする。
+  function getEffectTargets(actorIndex, target = "opponentCreature", condition = {}) {
+    const actor = state.players[actorIndex];
+    if (!actor) return [];
+    let candidates = [];
+    if (target === "opponentCreature") {
+      candidates = state.players[1 - actorIndex].field;
+    } else if (target === "ownCreature") {
+      candidates = actor.field;
+    } else if (target === "anyCreature") {
+      candidates = state.players.flatMap(player => player.field);
+    } else {
+      return [];
+    }
+    return candidates.filter(card => {
+      if (Number.isFinite(condition.maxCost) && card.cost > condition.maxCost) return false;
+      if (Number.isFinite(condition.minCost) && card.cost < condition.minCost) return false;
+      if (Number.isFinite(condition.maxPower) && (card.power || 0) > condition.maxPower) return false;
+      if (Number.isFinite(condition.minPower) && (card.power || 0) < condition.minPower) return false;
+      if (condition.civilization && card.color !== condition.civilization) return false;
+      if (condition.race && !String(card.race || "").includes(condition.race)) return false;
+      if (condition.tapped === true && !card.tapped) return false;
+      if (condition.tapped === false && card.tapped) return false;
+      return true;
+    });
+  }
+
+  // 共通効果処理：対象の有無・選択・実行結果を明確に返す。
+  // 対象不在はエラーや停止ではなく status:"unavailable" として扱う。
+  function resolveTargetedEffect(actorIndex, action, selectedInstanceIds = null) {
+    const targets = getEffectTargets(actorIndex, action.target, action.condition || {});
+    if (!targets.length) {
+      note("効果の対象となるクリーチャーがいないため、効果を終了しました。");
+      return { ok:true, status:"unavailable", activated:true, resolved:false, affected:[] };
+    }
+
+    const count = Math.max(1, Number(action.count) || 1);
+    let selected = [];
+    if (Array.isArray(selectedInstanceIds)) {
+      selected = selectedInstanceIds
+        .map(id => targets.find(card => card.instanceId === id))
+        .filter(Boolean)
+        .slice(0, count);
+    } else if (targets.length === 1 && count === 1) {
+      selected = [targets[0]];
+    } else {
+      return {
+        ok:true,
+        status:"needsTargetChoice",
+        activated:true,
+        resolved:false,
+        candidates:targets.map(card => ({
+          instanceId:card.instanceId, name:card.name, cost:card.cost,
+          power:card.power, tapped:!!card.tapped
+        })),
+        count
+      };
+    }
+
+    if (!selected.length) {
+      return { ok:false, status:"invalidTarget", activated:true, resolved:false, affected:[] };
+    }
+    if (action.type === "destroy") {
+      for (const card of selected) {
+        const owner = state.players.find(player =>
+          player.field.some(item => item.instanceId === card.instanceId)
+        );
+        if (!owner) continue;
+        owner.field = owner.field.filter(item => item.instanceId !== card.instanceId);
+        sendToGraveyard(owner, card);
+        note(card.name + "を破壊しました。");
+      }
+    } else if (action.type === "tap" || action.type === "untap") {
+      for (const card of selected) {
+        card.tapped = action.type === "tap";
+        if (action.type === "untap") card.attacked = false;
+      }
+    } else {
+      return { ok:false, status:"unsupportedAction", activated:true, resolved:false, affected:[] };
+    }
+    return { ok:true, status:"resolved", activated:true, resolved:true, affected:selected };
+  }
+
   function getEvolutionCandidates(instanceId, player = state.players[0]) {
     const card = player.hand.find(c => c.instanceId === instanceId);
     if (!card || !(card.keywords && card.keywords.evolution)) return [];
