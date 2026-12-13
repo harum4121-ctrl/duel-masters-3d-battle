@@ -1197,6 +1197,37 @@ try {
     raycaster.setFromCamera(pointer, camera);
   }
 
+  // 重なった手札では、最初に交差したカードではなく、
+  // タップ位置に投影中心が最も近いカードを選ぶ。
+  function getNearestHandCardHit(hits, event) {
+    const candidates = new Map();
+    for (const hit of hits) {
+      let object = hit.object;
+      while (object && !object.userData.handCard) object = object.parent;
+      const card = object && object.userData.handCard;
+      if (card && !candidates.has(card)) candidates.set(card, true);
+    }
+    if (!candidates.size) return null;
+
+    const rect = renderer.domElement.getBoundingClientRect();
+    let bestCard = null;
+    let bestDistance = Infinity;
+    for (const card of candidates.keys()) {
+      card.updateWorldMatrix(true, false);
+      const center = new THREE.Vector3(0, 0.04, 0);
+      card.localToWorld(center);
+      center.project(camera);
+      const screenX = rect.left + (center.x + 1) * rect.width / 2;
+      const screenY = rect.top + (1 - center.y) * rect.height / 2;
+      const distance = Math.hypot(event.clientX - screenX, event.clientY - screenY);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestCard = card;
+      }
+    }
+    return bestCard;
+  }
+
   function selectCard(card) {
     if (selectedCard === card) {
       selectedCard.userData.selected = false;
@@ -1812,11 +1843,8 @@ try {
       updatePointer(event);
       const fieldCards = handCards.filter(card => card.userData.placed);
       const fieldHits = raycaster.intersectObjects(fieldCards, true);
-      if (fieldHits.length) {
-        let hitObject = fieldHits[0].object;
-        while (hitObject && !hitObject.userData.handCard) hitObject = hitObject.parent;
-        const hit = hitObject && hitObject.userData.handCard;
-        if (hit) {
+      const hit = getNearestHandCardHit(fieldHits, event);
+      if (hit) {
           const hitData = hit.userData.cardData;
           const candidates = duel.getEvolutionCandidates(
             pendingEvolutionCard.userData.cardData.instanceId
@@ -1845,18 +1873,7 @@ try {
         card => card.userData.placed || card.userData.charged || (!card.userData.placed && !card.userData.charged)
       );
       const hits = raycaster.intersectObjects(availableCards, true);
-      let hitCard = null;
-      if (hits.length) {
-        // 選択枠(LineLoop)が先に当たる場合もあるため、
-        // ヒットした子オブジェクトからカード本体まで親をたどる。
-        let hitObject = hits[0].object;
-        while (hitObject && !hitObject.userData.handCard &&
-               !hitObject.userData.cardData) {
-          hitObject = hitObject.parent;
-        }
-        hitCard = hitObject &&
-          (hitObject.userData.handCard || hitObject);
-      }
+      const hitCard = getNearestHandCardHit(hits, event);
 
       handPointers.set(event.pointerId, {
         startX: event.clientX,
@@ -1938,12 +1955,8 @@ try {
 
     const fieldCards = handCards.filter(card => card.userData.placed);
     const fieldHits = raycaster.intersectObjects(fieldCards, true);
-    if (fieldHits.length) {
-      let hitObject = fieldHits[0].object;
-      while (hitObject && !hitObject.userData.handCard) hitObject = hitObject.parent;
-      const hit = hitObject && hitObject.userData.handCard;
-      if (hit && evolutionMode === "idle") selectCard(hit);
-    }
+    const hit = getNearestHandCardHit(fieldHits, event);
+    if (hit && evolutionMode === "idle") selectCard(hit);
     renderer.domElement.setPointerCapture(event.pointerId);
     event.preventDefault();
   });
