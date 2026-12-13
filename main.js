@@ -874,6 +874,8 @@ try {
 
     group.userData.cardData = data || null;
     group.userData.zone = options.zone || "";
+    group.userData.placed = /field/.test(group.userData.zone);
+    group.userData.charged = /mana/.test(group.userData.zone);
     if (data) {
       const selectionFrame = new THREE.LineLoop(
         new THREE.BufferGeometry().setFromPoints([
