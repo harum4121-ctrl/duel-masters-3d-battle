@@ -33,6 +33,15 @@ export function createDuelGame(cardDatabase) {
   }
   function startTurn(index, shouldDraw) {
     const p = state.players[index];
+    p.field.forEach(card => {
+      if (!Array.isArray(card.temporaryBuffs)) return;
+      const expired = card.temporaryBuffs.filter(buff => buff.ownerIndex === index);
+      for (const buff of expired) {
+        card.power = Math.max(0, (card.power || 0) - buff.power);
+        if (buff.blocker) card.keywords.blocker = false;
+      }
+      card.temporaryBuffs = card.temporaryBuffs.filter(buff => buff.ownerIndex !== index);
+    });
     p.mana.forEach(card => card.tapped = false);
     p.field.forEach(card => {
       card.tapped = false;
@@ -192,44 +201,182 @@ export function createDuelGame(cardDatabase) {
 
   function queueEnterEffect(playerIndex, card) {
     if (!card || !card.id) return;
-    // 現在実装済みの登場時効果を登録。今後は card.effects の trigger:"onEnter" に拡張する。
-    if (card.id !== "bolshack-ballista-dragon") return;
+    const supported = [
+      "bolshack-ballista-dragon",
+      "bolshack-galawald",
+      "seijo-no-seirei-uru",
+      "toumon-no-seirei-welkius",
+      "korin-no-seirei-triggerabriel"
+    ];
+    if (!supported.includes(card.id)) return;
     pendingEnterEffects.push({
       sequence: ++enterEffectSequence,
       playerIndex,
       cardInstanceId: card.instanceId,
       cardId: card.id,
-      cardName: card.name
+      cardName: card.name,
+      stage: "start"
     });
     note(card.name + "の登場時効果を処理待ちにしました。");
   }
 
-  function resolveNextEnterEffect(selectedInstanceId = null) {
+  function finishEnterEffect() {
+    activeEnterEffect = null;
+    return null;
+  }
+
+  function resolveNextEnterEffect(selectedInstanceId = null, decision = null) {
     if (!activeEnterEffect) activeEnterEffect = pendingEnterEffects.shift() || null;
     if (!activeEnterEffect) return null;
 
     const event = activeEnterEffect;
-    let effect;
+    const actor = state.players[event.playerIndex];
+    const cpu = event.playerIndex === 1;
+    const chooseFirst = candidates => candidates && candidates.length ? candidates[0].instanceId : null;
+    let result = null;
+
     if (event.cardId === "bolshack-ballista-dragon") {
-      if (event.playerIndex === 1 && selectedInstanceId === null) {
-        const targets = getEffectTargets(1, "opponentCreature", { maxCost:4 });
-        selectedInstanceId = targets.length ? targets[0].instanceId : null;
+      const targets = getEffectTargets(event.playerIndex, "opponentCreature", { maxCost:4 });
+      if (!targets.length) {
+        note("バリスタ・ドラゴンの登場時効果：対象となるコスト4以下の相手クリーチャーがいません。");
+        result = { ok:true, status:"unavailable", activated:true, resolved:false };
+      } else {
+        if (cpu) selectedInstanceId = chooseFirst(targets);
+        result = resolveBallistaEnter(event.playerIndex, selectedInstanceId);
       }
-      effect = resolveBallistaEnter(event.playerIndex, selectedInstanceId);
+    } else if (event.cardId === "seijo-no-seirei-uru") {
+      if (event.stage === "start") {
+        if (!decision && !cpu) return { ok:true, status:"needsDecision", decisionType:"tapMode", options:["タップする","アンタップする"], event };
+        event.mode = cpu ? "tap" : (decision === "untap" ? "untap" : "tap");
+        event.stage = "target";
+      }
+      const targets = getEffectTargets(event.playerIndex, "anyCreature");
+      if (!targets.length) {
+        note("清浄の精霊ウルの登場時効果：対象となるクリーチャーがいません。");
+        result = { ok:true, status:"unavailable" };
+      } else {
+        if (cpu) selectedInstanceId = chooseFirst(targets);
+        if (selectedInstanceId === null) return { ok:true, status:"needsTargetChoice", candidates:targets.map(c=>({instanceId:c.instanceId,name:c.name,cost:c.cost,power:c.power})), event };
+        result = resolveTargetedEffect(event.playerIndex, { type:event.mode, target:"anyCreature" }, [selectedInstanceId]);
+        if (result.status === "needsTargetChoice") result = { ok:true, status:"resolved" };
+      }
+    } else if (event.cardId === "korin-no-seirei-triggerabriel") {
+      const targets = getEffectTargets(event.playerIndex, "ownCreature");
+      if (!targets.length) {
+        note("トリガブリエの登場時効果：自分のクリーチャーがいないため、効果を終了しました。");
+        result = { ok:true, status:"unavailable" };
+      } else {
+        if (cpu) selectedInstanceId = chooseFirst(targets);
+        if (selectedInstanceId === null) return { ok:true, status:"needsTargetChoice", candidates:targets.map(c=>({instanceId:c.instanceId,name:c.name,cost:c.cost,power:c.power})), event };
+        const target = targets.find(c=>c.instanceId===selectedInstanceId);
+        if (target) {
+          target.power = (target.power || 0) + 3000;
+          target.keywords = { ...(target.keywords || {}), blocker:true };
+          target.temporaryBuffs = target.temporaryBuffs || [];
+          target.temporaryBuffs.push({ power:3000, blocker:true, expiresAtTurn:state.turn + (event.playerIndex === state.activePlayer ? 1 : 2), ownerIndex:event.playerIndex });
+          note(target.name + "のパワーを+3000し、ブロッカーを与えました。");
+        }
+        result = { ok:true, status:"resolved" };
+      }
+    } else if (event.cardId === "toumon-no-seirei-welkius") {
+      if (event.stage === "start") {
+        draw(actor);
+        note("ウェルキウスの登場時効果：カードを1枚引きました。");
+        event.stage = "blocker";
+      }
+      const blockers = actor.hand.filter(c => c.keywords && c.keywords.blocker && c.type === "クリーチャー");
+      if (!blockers.length) {
+        note("手札に出せるブロッカーがいません。");
+        result = { ok:true, status:"resolved" };
+      } else if (event.stage === "blocker") {
+        if (!decision && !cpu) return { ok:true, status:"needsDecision", decisionType:"optionalBlocker", options:["ブロッカーを出す","出さない"], event };
+        if (decision === "no" && !cpu) {
+          note("ウェルキウスの任意効果を使用しませんでした。");
+          result = { ok:true, status:"resolved" };
+        } else {
+          event.stage = "chooseHand";
+          if (cpu) selectedInstanceId = chooseFirst(blockers);
+        }
+      }
+      if (!result && event.stage === "chooseHand") {
+        if (cpu) selectedInstanceId = chooseFirst(blockers);
+        if (selectedInstanceId === null) return { ok:true, status:"needsHandChoice", candidates:blockers.map(c=>({instanceId:c.instanceId,name:c.name,cost:c.cost,power:c.power})), event };
+        const index = actor.hand.findIndex(c=>c.instanceId===selectedInstanceId && c.keywords && c.keywords.blocker);
+        if (index >= 0) {
+          const [summoned] = actor.hand.splice(index,1);
+          summoned.summoningSick = true;
+          summoned.tapped = false;
+          actor.field.push(summoned);
+          note("ウェルキウスの効果で" + summoned.name + "をバトルゾーンに出しました。");
+          queueEnterEffect(event.playerIndex, summoned);
+        }
+        result = { ok:true, status:"resolved" };
+      }
+    } else if (event.cardId === "bolshack-galawald") {
+      const targets = getEffectTargets(event.playerIndex, "opponentCreature");
+      if (event.stage === "start") {
+        if (!targets.length) {
+          note("ガラワルドの登場時効果：バトルできる相手クリーチャーがいません。");
+          result = { ok:true, status:"unavailable" };
+        } else if (!decision && !cpu) {
+          return { ok:true, status:"needsDecision", decisionType:"galawaldBattle", options:["バトルする","バトルしない"], event };
+        } else if (decision === "no" && !cpu) {
+          note("ガラワルドの任意効果を使用しませんでした。");
+          result = { ok:true, status:"resolved" };
+        } else {
+          event.stage = "target";
+          if (cpu) selectedInstanceId = chooseFirst(targets);
+        }
+      }
+      if (!result && event.stage === "target") {
+        if (cpu) selectedInstanceId = chooseFirst(targets);
+        if (selectedInstanceId === null) return { ok:true, status:"needsTargetChoice", candidates:targets.map(c=>({instanceId:c.instanceId,name:c.name,cost:c.cost,power:c.power})), event };
+        const enemy = targets.find(c=>c.instanceId===selectedInstanceId);
+        const source = actor.field.find(c=>c.instanceId===event.cardInstanceId);
+        if (enemy && source) {
+          const won = (source.power || 0) >= (enemy.power || 0);
+          if (won) {
+            const owner = state.players[1-event.playerIndex];
+            owner.field = owner.field.filter(c=>c.instanceId!==enemy.instanceId);
+            sendToGraveyard(owner, enemy);
+            note(source.name + "が" + enemy.name + "とのバトルに勝ちました。");
+            event.stage = "drawChoice";
+            if (cpu) decision = "yes";
+            else return { ok:true, status:"needsDecision", decisionType:"galawaldDraw", options:["1枚引く","引かない"], event };
+          } else {
+            actor.field = actor.field.filter(c=>c.instanceId!==source.instanceId);
+            sendToGraveyard(actor, source);
+            note(source.name + "はバトルに負けました。");
+            result = { ok:true, status:"resolved" };
+          }
+        } else result = { ok:true, status:"unavailable" };
+      }
+      if (!result && event.stage === "drawChoice") {
+        if (cpu || decision === "yes") {
+          draw(actor);
+          note("ガラワルドの効果で1枚引きました。");
+        }
+        result = { ok:true, status:"resolved" };
+      }
     } else {
-      effect = { ok:true, status:"unavailable", activated:true, resolved:false, affected:[] };
+      result = { ok:true, status:"unavailable" };
     }
 
-    if (effect.status !== "needsTargetChoice") activeEnterEffect = null;
-    return { ...effect, event };
+    if (result && result.status !== "needsTargetChoice" && result.status !== "needsDecision" && result.status !== "needsHandChoice") {
+      finishEnterEffect();
+    }
+    return result ? { ...result, event } : null;
   }
 
   function processCpuEnterEffects() {
     let result = resolveNextEnterEffect();
     while (result) {
-      if (result.status === "needsTargetChoice") {
+      if (result.status === "needsTargetChoice" || result.status === "needsHandChoice") {
         const first = result.candidates && result.candidates[0];
         result = resolveNextEnterEffect(first ? first.instanceId : null);
+      } else if (result.status === "needsDecision") {
+        const decision = result.decisionType === "tapMode" ? "tap" : "yes";
+        result = resolveNextEnterEffect(null, decision);
       } else {
         result = resolveNextEnterEffect();
       }
@@ -327,6 +474,9 @@ export function createDuelGame(cardDatabase) {
     if (attacker.tapped || attacker.attacked) return { ok:false, message:"このクリーチャーはタップされているか、既に攻撃しています。" };
     attacker.tapped = true;
     attacker.attacked = true;
+    if (attacker.id === "bolshack-galawald") {
+      queueEnterEffect(0, { ...attacker, id:"bolshack-galawald", name:"ボルシャック・ガラワルド", instanceId:attacker.instanceId });
+    }
     if (target === "creature") {
       const defender = state.players[1].field.find(c => c.instanceId === targetInstanceId);
       if (!defender) {
@@ -351,7 +501,7 @@ export function createDuelGame(cardDatabase) {
         sendToGraveyard(state.players[0], attacker);
       }
       if (aPower === dPower) note("相打ちになりました。");
-      return { ok:true };
+      return { ok:true, battleWon: aPower > dPower, battleWinnerIndex: aPower > dPower ? 0 : (dPower > aPower ? 1 : null) };
     }
     const defender = state.players[1];
     const blocker = defender.field.find(c => c.keywords && c.keywords.blocker && !c.tapped);
@@ -454,6 +604,15 @@ export function createDuelGame(cardDatabase) {
       sendToGraveyard(attackerPlayer, attacker);
     }
     if (attackPower === blockPower) note("ブロッカーと攻撃クリーチャーは相打ちになりました。");
+    if (attackPower > blockPower) queueWelkiusBattleWin(attackerPlayer, attacker);
+    if (blockPower > attackPower) queueWelkiusBattleWin(blockerPlayer, blocker);
+  }
+  function queueWelkiusBattleWin(winnerPlayer, winnerCard) {
+    if (!winnerPlayer || !winnerCard) return;
+    const playerIndex = state.players.indexOf(winnerPlayer);
+    for (const card of winnerPlayer.field) {
+      if (card.keywords && card.keywords.welkiusTrigger) queueEnterEffect(playerIndex, { ...card, id:"toumon-no-seirei-welkius", name:card.name, instanceId:card.instanceId });
+    }
   }
   function cpuAttackOne(blockDecision = "auto") {
     if (state.winner !== null || state.activePlayer !== 1 || state.phase !== "battle") return false;
