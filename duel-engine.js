@@ -419,5 +419,5 @@ export function createDuelGame(cardDatabase) {
     while (cpuAttackOne() && state.winner === null) {}
     finishCpuTurn();
   }
-  return { state, charge, summon, getEvolutionCandidates, attack, advanceToBattle, endPlayerTurn, beginCpuTurn, cpuCharge, cpuSummonOne, beginCpuBattle, cpuAttackOne, finishCpuTurn, resolveShieldCard, draw };
+  return { state, charge, summon, getEvolutionCandidates, getEffectTargets, resolveTargetedEffect, attack, advanceToBattle, endPlayerTurn, beginCpuTurn, cpuCharge, cpuSummonOne, beginCpuBattle, cpuAttackOne, finishCpuTurn, resolveShieldCard, draw };
 }
