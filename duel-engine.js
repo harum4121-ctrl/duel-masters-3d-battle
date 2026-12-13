@@ -38,7 +38,7 @@ export function createDuelGame(cardDatabase) {
       const expired = card.temporaryBuffs.filter(buff => buff.ownerIndex === index);
       for (const buff of expired) {
         card.power = Math.max(0, (card.power || 0) - buff.power);
-        if (buff.blocker) card.keywords.blocker = false;
+        if (buff.blocker && !buff.previousBlocker) card.keywords.blocker = false;
       }
       card.temporaryBuffs = card.temporaryBuffs.filter(buff => buff.ownerIndex !== index);
     });
@@ -273,7 +273,7 @@ export function createDuelGame(cardDatabase) {
           target.power = (target.power || 0) + 3000;
           target.keywords = { ...(target.keywords || {}), blocker:true };
           target.temporaryBuffs = target.temporaryBuffs || [];
-          target.temporaryBuffs.push({ power:3000, blocker:true, expiresAtTurn:state.turn + (event.playerIndex === state.activePlayer ? 1 : 2), ownerIndex:event.playerIndex });
+          target.temporaryBuffs.push({ power:3000, blocker:true, previousBlocker:!!(target.keywords && target.keywords.blocker), ownerIndex:event.playerIndex });
           note(target.name + "のパワーを+3000し、ブロッカーを与えました。");
         }
         result = { ok:true, status:"resolved" };
@@ -474,9 +474,6 @@ export function createDuelGame(cardDatabase) {
     if (attacker.tapped || attacker.attacked) return { ok:false, message:"このクリーチャーはタップされているか、既に攻撃しています。" };
     attacker.tapped = true;
     attacker.attacked = true;
-    if (attacker.id === "bolshack-galawald") {
-      queueEnterEffect(0, { ...attacker, id:"bolshack-galawald", name:"ボルシャック・ガラワルド", instanceId:attacker.instanceId });
-    }
     if (target === "creature") {
       const defender = state.players[1].field.find(c => c.instanceId === targetInstanceId);
       if (!defender) {
